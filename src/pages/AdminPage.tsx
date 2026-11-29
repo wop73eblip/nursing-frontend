@@ -5058,34 +5058,38 @@ export default function AdminPage() {
                                   <div>多餘換班：<b>{v.metrics?.excess_switches ?? "—"}</b>（總換班 {v.metrics?.switches ?? "—"}，已扣必要）</div>
                                   <div>孤立上班日：<b>{v.metrics?.isolated_days ?? "—"}</b></div>
                                   <div>最大比例偏差：<b>{v.metrics?.max_ratio_dev ?? "—"}</b> 天</div>
-                                  {v.metrics?.objective_value != null && (() => {
-                                    const obj = v.metrics.objective_value;
-                                    const bnd = v.metrics.best_bound ?? 0;
-                                    const gap = obj !== 0 ? Math.abs((obj - bnd) / obj * 100) : 0;
-                                    const status = v.metrics.solver_status ?? "";
-                                    const rescued = v.metrics.rescued ?? false;
-                                    // 五分法評級:優(深綠)/良(亮綠)/普(黃)/差(橘)/劣(紅)
-                                    let tier: { label: string; bg: string; fg: string };
-                                    if (rescued) tier = { label: "劣", bg: "#ef4444", fg: "#ffffff" };
-                                    else if (status === "OPTIMAL") tier = { label: "優", bg: "#15803d", fg: "#ffffff" };
-                                    else if (gap < 20) tier = { label: "良", bg: "#4ade80", fg: "#14532d" };
-                                    else if (gap < 100) tier = { label: "普", bg: "#facc15", fg: "#78350f" };
-                                    else tier = { label: "差", bg: "#fb923c", fg: "#7c2d12" };
+                                  {(v.metrics?.objective_value != null || v.metrics?.rescued) && (() => {
+                                    const obj = v.metrics?.objective_value ?? null;
+                                    const status = v.metrics?.solver_status ?? "";
+                                    const rescued = v.metrics?.rescued ?? false;
+                                    // 狀態徽章:中英文並列,滑鼠移上去顯示 tooltip 說明
+                                    let badge: { label: string; tip: string; bg: string; fg: string };
+                                    // 嚴重度由輕到重:OPTIMAL → FEASIBLE → UNKNOWN → rescued → INFEASIBLE
+                                    if (status === "OPTIMAL" && !rescued) {
+                                      badge = { label: "OPTIMAL:最佳解", tip: "已證明無更優解", bg: "#15803d", fg: "#ffffff" };
+                                    } else if (status === "FEASIBLE" && !rescued) {
+                                      badge = { label: "FEASIBLE:可行解", tip: "找到解但未證明是最佳(solver 逾時中止)", bg: "#4ade80", fg: "#14532d" };
+                                    } else if (status === "UNKNOWN" && !rescued) {
+                                      badge = { label: "UNKNOWN:逾時未解", tip: "時限內未找到任何解", bg: "#fb923c", fg: "#7c2d12" };
+                                    } else if (rescued) {
+                                      badge = { label: "rescued=true:救援解", tip: "主 solver 逾時或無解,改用只滿足硬規則的備援班表(未最佳化)", bg: "#991b1b", fg: "#ffffff" };
+                                    } else if (status === "INFEASIBLE") {
+                                      badge = { label: "INFEASIBLE:無解", tip: "規則互相衝突,邏輯上排不出來", bg: "#ef4444", fg: "#ffffff" };
+                                    } else {
+                                      badge = { label: status || "未知", tip: "", bg: "#6b7280", fg: "#ffffff" };
+                                    }
                                     return (
                                       <div style={{ marginTop:4, paddingTop:6, borderTop:"1px dashed #e5e7eb", fontSize:11.5, color:"#6b7280" }}>
-                                        <span style={{ display:"inline-block", padding:"1px 9px", borderRadius:10, background:tier.bg, color:tier.fg, fontWeight:800, fontSize:11, marginRight:6 }}>{tier.label}</span>
-                                        分數:<b style={{color:"#374151"}}>{obj.toLocaleString()}</b>　下限:{bnd.toLocaleString()}　gap {gap.toFixed(1)}%
-                                        {status && status !== "OPTIMAL" && status !== "FEASIBLE" && (
-                                          <span style={{color:"#dc2626",marginLeft:6}}>[{status}]</span>
-                                        )}
+                                        <span
+                                          title={badge.tip}
+                                          style={{ display:"inline-block", padding:"1px 9px", borderRadius:10, background:badge.bg, color:badge.fg, fontWeight:800, fontSize:11, marginRight:6, cursor:"help" }}
+                                        >
+                                          {badge.label}
+                                        </span>
+                                        {obj != null && <>分數:<b style={{color:"#374151"}}>{obj.toLocaleString()}</b></>}
                                       </div>
                                     );
                                   })()}
-                                  {v.metrics?.rescued && (
-                                    <div style={{ marginTop:4, paddingTop:6, borderTop:"1px dashed #e5e7eb", fontSize:11.5, color:"#dc2626", fontWeight:700 }}>
-                                      ⚠ 救援解(主 solver 逾時,改用可行但未最佳化的班表)
-                                    </div>
-                                  )}
                                   {v.metrics?.person_quality && Object.keys(v.metrics.person_quality).length > 0 && (() => {
                                     const sorted = Object.entries(v.metrics.person_quality).sort((a,b) => b[1] - a[1]);
                                     const top2 = sorted.slice(0, 2);

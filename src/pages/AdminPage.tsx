@@ -504,6 +504,15 @@ export default function AdminPage() {
 
   // Generate tab state（必須在頂層，不可放 IIFE 內）
   const [generating, setGenerating] = useState(false);
+  // 生成開始時間(ms),用來估算剩餘時間(skeleton 進度條用)
+  const [genStartMs, setGenStartMs] = useState<number>(0);
+  // 每秒 tick 讓倒數動起來
+  const [, setNowTick] = useState(0);
+  useEffect(() => {
+    if (!generating) return;
+    const id = setInterval(() => setNowTick(n => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [generating]);
   // 儲存排班規則中（防連點、顯示進度）
   const [savingRules, setSavingRules] = useState<null | "penalties" | "ratio" | "all">(null);
   // 國定假日新增用的 date picker 暫存值
@@ -2213,6 +2222,12 @@ export default function AdminPage() {
         .ap-toast.ok  { background: #15803d; color: #fff; }
         .ap-toast.err { background: #dc2626; color: #fff; }
         @keyframes toast-up { from { opacity:0; transform: translateX(-50%) translateY(10px); } }
+        @keyframes sk-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+        @keyframes sk-spin { to { transform: rotate(360deg); } }
+        @keyframes sk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .sk-line { background: linear-gradient(90deg, #f1f5f9 0%, #e2e8f0 50%, #f1f5f9 100%); background-size: 800px 100%; animation: sk-shimmer 1.6s infinite linear; border-radius: 6px; }
+        .sk-spin { width: 14px; height: 14px; border: 2px solid #e2e8f0; border-top-color: #185fa5; border-radius: 50%; animation: sk-spin 0.8s linear infinite; }
+        .sk-dot { width: 8px; height: 8px; border-radius: 50%; background: #cbd5e1; animation: sk-pulse 1.5s ease-in-out infinite; }
         @media (min-width: 768px) {
           .ap-toast { font-size: 18px; font-weight: 600; }
         }
@@ -4342,6 +4357,7 @@ export default function AdminPage() {
 
           async function runGenerate() {
             genCanceledRef.current = false;
+            setGenStartMs(Date.now());
             setGenerating(true);
             setGenResult(""); setCommitResult("");
             setGenVersions({}); setSelectedProfile(null);
@@ -4948,20 +4964,40 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {/* ── 生成按鈕 */}
-                  {generating ? (
-                    <div style={{ background:"#eff6ff", border:"1px solid #bfdbfe", borderRadius:10, padding:"12px 16px", display:"flex", alignItems:"center", justifyContent:"space-between", gap:12, flexWrap:"wrap" }}>
-                      <div style={{ fontSize:13, color:"#1e40af" }}>
-                        <b>生成中…</b>
-                        <span style={{ color:"#64748b", marginLeft:6 }}>三個版本依序生成中,可能需要 1~3 分鐘</span>
+                  {/* ── 生成中 banner:總進度條 + 剩餘時間 + 次要樣式取消按鈕 */}
+                  {generating ? (() => {
+                    const EST_PER_VER_SEC = 60;  // 每版預估 60 秒(含 LOCAL-RESOLVE)
+                    const totalSec = EST_PER_VER_SEC * GEN_PROFILES.length;
+                    const elapsedSec = genStartMs ? Math.floor((Date.now() - genStartMs) / 1000) : 0;
+                    const completedCount = GEN_PROFILES.filter(pp => genVersions[pp.key]).length;
+                    // 進度 = 完成版本數比例 + 當前版本估算(elapsed - completed*EST)
+                    const currentSecInVer = Math.max(0, elapsedSec - completedCount * EST_PER_VER_SEC);
+                    const progressSec = completedCount * EST_PER_VER_SEC + Math.min(EST_PER_VER_SEC, currentSecInVer);
+                    const progressPct = Math.min(95, Math.round(progressSec / totalSec * 100));
+                    const remainSec = Math.max(0, totalSec - progressSec);
+                    const mm = Math.floor(remainSec / 60);
+                    const ss = remainSec % 60;
+                    return (
+                      <div style={{ background:"#ffffff", border:"1px solid #e2e8f0", borderRadius:12, padding:"14px 16px" }}>
+                        <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:12, marginBottom:10 }}>
+                          <div>
+                            <div style={{ fontSize:13, fontWeight:500, color:"#0f172a" }}>正在生成三種版本</div>
+                            <div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>
+                              剩餘約 <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:500, color:"#0f172a" }}>{mm}:{ss.toString().padStart(2, "0")}</span>
+                              <span style={{ marginLeft:8 }}>已完成 {completedCount} / {GEN_PROFILES.length}</span>
+                            </div>
+                          </div>
+                          <button
+                            onClick={cancelGenerate}
+                            style={{ background:"transparent", border:"1px solid #e2e8f0", color:"#64748b", fontSize:12, padding:"6px 12px", borderRadius:6, cursor:"pointer" }}
+                          >取消</button>
+                        </div>
+                        <div style={{ background:"#e2e8f0", height:4, borderRadius:2, overflow:"hidden" }}>
+                          <div style={{ background:"#185fa5", height:"100%", width:`${progressPct}%`, borderRadius:2, transition:"width 0.5s ease" }} />
+                        </div>
                       </div>
-                      <button
-                        className="btn btn-sm"
-                        style={{ background:"#dc2626", color:"#fff", fontWeight:700 }}
-                        onClick={cancelGenerate}
-                      >取消生成</button>
-                    </div>
-                  ) : confirmGenerate ? (
+                    );
+                  })() : confirmGenerate ? (
                     <div style={{ background:"#fef9c3", border:"1px solid #fde68a", borderRadius:10, padding:"12px 16px" }}>
                       <div style={{ fontSize:13, fontWeight:700, color:"#92400e", marginBottom:8 }}>
                         確定要生成班表嗎？將依序生成三個版本供比較（只填入空白格子，已填班別一律保留）
@@ -5032,15 +5068,37 @@ export default function AdminPage() {
                   )}
 
                   {/* ── 三版比較區 */}
-                  {Object.keys(genVersions).length > 0 && (
+                  {(Object.keys(genVersions).length > 0 || generating) && (() => {
+                    // 判斷每版狀態:done / running(當前進行)/ waiting(等待中)
+                    const firstPendingIdx = GEN_PROFILES.findIndex(pp => !genVersions[pp.key]);
+                    return (
                     <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
-                      {GEN_PROFILES.map(p => {
+                      {GEN_PROFILES.map((p, myIdx) => {
                         const v = genVersions[p.key];
-                        if (!v) return (
-                          <div key={p.key} style={{ flex:"1 1 260px", minWidth:240, border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px", color:"#9ca3af", fontSize:13 }}>
-                            {p.label} 生成中…
-                          </div>
-                        );
+                        if (!v) {
+                          const isRunning = generating && myIdx === firstPendingIdx;
+                          const isWaiting = generating && myIdx > firstPendingIdx;
+                          return (
+                            <div key={p.key} style={{ flex:"1 1 260px", minWidth:240, border: isRunning ? "1px solid #93c5fd" : "1px solid #e5e7eb", borderRadius:10, padding:"12px 14px", background:"#fff", opacity: isWaiting ? 0.55 : 1 }}>
+                              <div style={{ display:"flex", alignItems:"center", gap:6, marginBottom:10 }}>
+                                {isRunning ? (
+                                  <div className="sk-spin" aria-hidden="true" />
+                                ) : isWaiting ? (
+                                  <div className="sk-dot" aria-hidden="true" />
+                                ) : (
+                                  <div style={{ width:14, height:14 }} />
+                                )}
+                                <span style={{ fontSize:13, fontWeight:500, color: isWaiting ? "#94a3b8" : "#0f172a" }}>{p.label}</span>
+                              </div>
+                              <div className="sk-line" style={{ height:28, marginBottom:8, width:"70%", animation: isWaiting ? "none" : undefined, background: isWaiting ? "#e2e8f0" : undefined }} />
+                              <div className="sk-line" style={{ height:12, marginBottom:6, width:"90%", animation: isWaiting ? "none" : undefined, background: isWaiting ? "#e2e8f0" : undefined }} />
+                              <div className="sk-line" style={{ height:12, width:"60%", animation: isWaiting ? "none" : undefined, background: isWaiting ? "#e2e8f0" : undefined }} />
+                              <div style={{ fontSize:10.5, marginTop:10, color: isRunning ? "#185fa5" : "#94a3b8" }}>
+                                {isRunning ? "排班中…" : isWaiting ? "等待中" : "準備中"}
+                              </div>
+                            </div>
+                          );
+                        }
                         const isSelected = selectedProfile === p.key;
                         return (
                           <div key={p.key} style={{
@@ -5054,42 +5112,86 @@ export default function AdminPage() {
                               <div style={{ fontSize:12, color:"#dc2626", whiteSpace:"pre-line" }}>✗ {v.error}</div>
                             ) : (
                               <>
-                                <div style={{ fontSize:12, color:"#374151", lineHeight:1.9 }}>
-                                  <div>多餘換班：<b>{v.metrics?.excess_switches ?? "—"}</b>（總換班 {v.metrics?.switches ?? "—"}，已扣必要）</div>
-                                  <div>孤立上班日：<b>{v.metrics?.isolated_days ?? "—"}</b></div>
-                                  <div>最大比例偏差：<b>{v.metrics?.max_ratio_dev ?? "—"}</b> 天</div>
-                                  {(v.metrics?.objective_value != null || v.metrics?.rescued) && (() => {
-                                    const obj = v.metrics?.objective_value ?? null;
-                                    const status = v.metrics?.solver_status ?? "";
-                                    const rescued = v.metrics?.rescued ?? false;
-                                    // 狀態徽章:中英文並列,滑鼠移上去顯示 tooltip 說明
-                                    let badge: { label: string; tip: string; bg: string; fg: string };
-                                    // 嚴重度由輕到重:OPTIMAL → FEASIBLE → UNKNOWN → rescued → INFEASIBLE
-                                    if (status === "OPTIMAL" && !rescued) {
-                                      badge = { label: "OPTIMAL:最佳解", tip: "已證明無更優解", bg: "#15803d", fg: "#ffffff" };
-                                    } else if (status === "FEASIBLE" && !rescued) {
-                                      badge = { label: "FEASIBLE:可行解", tip: "找到解但未證明是最佳(solver 逾時中止)", bg: "#4ade80", fg: "#14532d" };
-                                    } else if (status === "UNKNOWN" && !rescued) {
-                                      badge = { label: "UNKNOWN:逾時未解", tip: "時限內未找到任何解", bg: "#fb923c", fg: "#7c2d12" };
-                                    } else if (rescued) {
-                                      badge = { label: "rescued=true:救援解", tip: "主 solver 逾時或無解,改用只滿足硬規則的備援班表(未最佳化)", bg: "#991b1b", fg: "#ffffff" };
-                                    } else if (status === "INFEASIBLE") {
-                                      badge = { label: "INFEASIBLE:無解", tip: "規則互相衝突,邏輯上排不出來", bg: "#ef4444", fg: "#ffffff" };
-                                    } else {
-                                      badge = { label: status || "未知", tip: "", bg: "#6b7280", fg: "#ffffff" };
-                                    }
-                                    return (
-                                      <div style={{ marginTop:4, paddingTop:6, borderTop:"1px dashed #e5e7eb", fontSize:11.5, color:"#6b7280" }}>
+                                {/* ── 總分區塊:大字 + 狀態 pill + 進度條(比最差版本省 X%) */}
+                                {(() => {
+                                  const obj = v.metrics?.objective_value ?? null;
+                                  const status = v.metrics?.solver_status ?? "";
+                                  const rescued = v.metrics?.rescued ?? false;
+                                  // 嚴重度由輕到重:OPTIMAL → FEASIBLE → UNKNOWN → rescued → INFEASIBLE
+                                  // 色彩哲學:Pill 圓角 + 淡底 + 深字,柔和不刺眼
+                                  let badge: { label: string; tip: string; bg: string; fg: string };
+                                  if (status === "OPTIMAL" && !rescued) {
+                                    badge = { label: "OPTIMAL:最佳解", tip: "已證明無更優解", bg: "#e1f5ee", fg: "#04342c" };
+                                  } else if (status === "FEASIBLE" && !rescued) {
+                                    badge = { label: "FEASIBLE:可行解", tip: "找到解但未證明是最佳(solver 逾時中止)", bg: "#eaf3de", fg: "#173404" };
+                                  } else if (status === "UNKNOWN" && !rescued) {
+                                    badge = { label: "UNKNOWN:逾時未解", tip: "時限內未找到任何解", bg: "#faeeda", fg: "#412402" };
+                                  } else if (rescued) {
+                                    badge = { label: "rescued=true:救援解", tip: "主 solver 逾時或無解,改用只滿足硬規則的備援班表(未最佳化)", bg: "#fbeaf0", fg: "#4b1528" };
+                                  } else if (status === "INFEASIBLE") {
+                                    badge = { label: "INFEASIBLE:無解", tip: "規則互相衝突,邏輯上排不出來", bg: "#fcebeb", fg: "#501313" };
+                                  } else {
+                                    badge = { label: status || "未知", tip: "", bg: "#f1efe8", fg: "#2c2c2a" };
+                                  }
+                                  // 計算「比最差版本省 X%」:跨所有版本比較 objective_value
+                                  const allObjs = GEN_PROFILES
+                                    .map(pp => genVersions[pp.key]?.metrics?.objective_value)
+                                    .filter((n): n is number => n != null && !isNaN(n));
+                                  const maxObj = allObjs.length > 1 ? Math.max(...allObjs) : 0;
+                                  const savePct = (obj != null && maxObj > 0 && obj < maxObj)
+                                    ? Math.round((maxObj - obj) / maxObj * 100) : 0;
+                                  return (
+                                    <div style={{ background:"#f8fafc", borderRadius:8, padding:"10px 12px", marginBottom:10 }}>
+                                      <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:8 }}>
+                                        <div style={{ flex:1, minWidth:0 }}>
+                                          <div style={{ fontSize:10.5, color:"#64748b", marginBottom:2, fontWeight:500 }}>總分</div>
+                                          <div style={{ fontSize:26, fontWeight:600, lineHeight:1, letterSpacing:"-0.5px", color:"#0f172a" }}>
+                                            {obj != null ? obj.toLocaleString() : "—"}
+                                          </div>
+                                        </div>
                                         <span
                                           title={badge.tip}
-                                          style={{ display:"inline-block", padding:"1px 9px", borderRadius:10, background:badge.bg, color:badge.fg, fontWeight:800, fontSize:11, marginRight:6, cursor:"help" }}
+                                          style={{ display:"inline-block", padding:"3px 10px", borderRadius:999, background:badge.bg, color:badge.fg, fontWeight:500, fontSize:11, cursor:"help", whiteSpace:"nowrap" }}
                                         >
                                           {badge.label}
                                         </span>
-                                        {obj != null && <>分數:<b style={{color:"#374151"}}>{obj.toLocaleString()}</b></>}
                                       </div>
-                                    );
-                                  })()}
+                                      {savePct > 0 && (
+                                        <>
+                                          <div style={{ height:4, background:"#e2e8f0", borderRadius:2, overflow:"hidden", marginTop:8 }}>
+                                            <div style={{ height:"100%", width:`${savePct}%`, background:"#1d9e75", borderRadius:2 }} />
+                                          </div>
+                                          <div style={{ fontSize:10.5, color:"#64748b", marginTop:3 }}>比最差版本省 {savePct}% 懲罰</div>
+                                        </>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+
+                                {/* ── 3 個指標卡:多餘換班 / 孤立日 / 比例偏差 */}
+                                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:6, marginBottom:10 }}>
+                                  <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
+                                    <div style={{ fontSize:10, color:"#64748b" }}>多餘換班</div>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title={`總換班 ${v.metrics?.switches ?? "—"},已扣必要`}>
+                                      {v.metrics?.excess_switches ?? "—"}
+                                    </div>
+                                  </div>
+                                  <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
+                                    <div style={{ fontSize:10, color:"#64748b" }}>孤立日</div>
+                                    <div style={{ fontSize:16, fontWeight:600, color: (v.metrics?.isolated_days === 0) ? "#16a34a" : "#0f172a" }}>
+                                      {v.metrics?.isolated_days ?? "—"}
+                                    </div>
+                                  </div>
+                                  <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
+                                    <div style={{ fontSize:10, color:"#64748b" }}>比例偏差</div>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }}>
+                                      {v.metrics?.max_ratio_dev ?? "—"}
+                                      <span style={{ fontSize:10, color:"#94a3b8", marginLeft:2, fontWeight:400 }}>天</span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div style={{ fontSize:12, color:"#374151" }}>
                                   {v.metrics?.person_quality && Object.keys(v.metrics.person_quality).length > 0 && (() => {
                                     const sorted = Object.entries(v.metrics.person_quality).sort((a,b) => b[1] - a[1]);
                                     const top2 = sorted.slice(0, 2);
@@ -5126,35 +5228,60 @@ export default function AdminPage() {
                                       </div>
                                     );
                                   })()}
+                                  {/* ── 資訊提示 / 警告:ℹ 跟 ⚠ 分流,不要讓資訊訊息被誤認為錯誤 */}
                                   {(v.warnings.length + v.anomalies.length + v.prefill_warnings.length) > 0 && (() => {
-                                    const allWarns = [...v.prefill_warnings, ...v.warnings, ...v.anomalies];
+                                    const allMsgs = [...v.prefill_warnings, ...v.warnings, ...v.anomalies];
+                                    const realWarns = allMsgs.filter(w => w.startsWith('⚠') || w.startsWith('❌') || w.startsWith('✗'));
+                                    const infoMsgs = allMsgs.filter(w => !w.startsWith('⚠') && !w.startsWith('❌') && !w.startsWith('✗'));
                                     const open = !!warnOpen[p.key];
+                                    const hasWarn = realWarns.length > 0;
                                     return (
-                                      <div>
+                                      <div style={{ marginTop:6 }}>
                                         <div
                                           onClick={() => setWarnOpen(o => ({ ...o, [p.key]: !o[p.key] }))}
-                                          style={{ color:"#b45309", cursor:"pointer", userSelect:"none", fontWeight:600 }}
+                                          style={{ cursor:"pointer", userSelect:"none", display:"flex", alignItems:"center", gap:5, fontSize:11.5, color: hasWarn ? "#b45309" : "#64748b", fontWeight:500 }}
                                         >
-                                          {open ? "▼" : "▶"} 警告：{allWarns.length} 則（點擊{open ? "收合" : "查看"}）
+                                          <span style={{ fontSize:10 }}>{open ? "▼" : "▶"}</span>
+                                          <span style={{ fontSize:13 }}>{hasWarn ? "⚠" : "ⓘ"}</span>
+                                          {hasWarn ? (
+                                            <span><b>{realWarns.length}</b> 則警告{infoMsgs.length > 0 && ` · ${infoMsgs.length} 則資訊`}</span>
+                                          ) : (
+                                            <span><b>{infoMsgs.length}</b> 則資訊提示</span>
+                                          )}
                                         </div>
                                         {open && (
-                                          <div style={{ marginTop:4, padding:"6px 8px", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, maxHeight:180, overflowY:"auto" }}>
-                                            {allWarns.map((w, i) => (
-                                              <div key={i} style={{ fontSize:11, color:"#92400e", marginBottom:3, lineHeight:1.5 }}>• {w}</div>
-                                            ))}
+                                          <div style={{ marginTop:4, padding:"6px 8px", background: hasWarn ? "#fffbeb" : "#f1f5f9", border:`1px solid ${hasWarn ? "#fde68a" : "#e2e8f0"}`, borderRadius:6, maxHeight:180, overflowY:"auto" }}>
+                                            {[...realWarns, ...infoMsgs].map((w, i) => {
+                                              const isWarn = w.startsWith('⚠') || w.startsWith('❌') || w.startsWith('✗');
+                                              return (
+                                                <div key={i} style={{ fontSize:11, color: isWarn ? "#92400e" : "#334155", marginBottom:3, lineHeight:1.5 }}>{w}</div>
+                                              );
+                                            })}
                                           </div>
                                         )}
                                       </div>
                                     );
                                   })()}
                                 </div>
-                                <div style={{ display:"flex", gap:6, marginTop:10, flexWrap:"wrap" }}>
-                                  <button className={`btn btn-sm ${isSelected ? "btn-primary" : "btn-gray"}`}
-                                    onClick={() => setSelectedProfile(p.key)}>
+                                {/* ── 底部按鈕:選這版 + 下載 icon */}
+                                <div style={{ display:"flex", gap:6, marginTop:12, alignItems:"center" }}>
+                                  <button
+                                    className={`btn btn-sm ${isSelected ? "btn-primary" : "btn-gray"}`}
+                                    onClick={() => setSelectedProfile(p.key)}
+                                    style={{ flex:1 }}>
                                     {isSelected ? "✓ 已選擇" : "選這版"}
                                   </button>
-                                  <button className="btn btn-gray btn-sm" onClick={() => downloadVersionTemp(p.key)}>
-                                    匯出暫時班表
+                                  <button
+                                    className="btn btn-gray btn-sm"
+                                    onClick={() => downloadVersionTemp(p.key)}
+                                    title="匯出暫時班表"
+                                    aria-label="匯出暫時班表"
+                                    style={{ padding:"6px 10px", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                      <polyline points="7 10 12 15 17 10"/>
+                                      <line x1="12" y1="15" x2="12" y2="3"/>
+                                    </svg>
                                   </button>
                                 </div>
                               </>
@@ -5163,7 +5290,8 @@ export default function AdminPage() {
                         );
                       })}
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* ── 匯入確認區 */}
                   {selectedProfile && genVersions[selectedProfile] && !genVersions[selectedProfile]!.error && (

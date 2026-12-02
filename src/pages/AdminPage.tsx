@@ -4971,19 +4971,28 @@ export default function AdminPage() {
 
                   {/* ── 生成中 banner:總進度條 + 剩餘時間 + 次要樣式取消按鈕 */}
                   {generating ? (() => {
-                    const EST_PER_VER_SEC = 120;  // 每版預估 120 秒(實測含 LOCAL-RESOLVE 約 110-130s)
+                    // 讀 user 設定的求解時限(秒):profile 專屬 > 0 則用,否則用通用值;再加 LOCAL_RESOLVE
+                    const genericSec = Number(penaltyForm["MAIN_SOLVE_SECONDS"] ?? 180);
+                    const localSec = Number(penaltyForm["LOCAL_RESOLVE_SECONDS"] ?? 60);
+                    const getEst = (k: string) => {
+                      const prof = Number(penaltyForm[`MAIN_SOLVE_SECONDS_${k.toUpperCase()}`] ?? 0);
+                      return (prof > 0 ? prof : genericSec) + localSec;
+                    };
+                    const perVerEst = GEN_PROFILES.map(p => getEst(p.key));
+                    const totalSec = perVerEst.reduce((a,b) => a + b, 0);
                     const completedCount = GEN_PROFILES.filter(pp => genVersions[pp.key]).length;
-                    const remainingCount = GEN_PROFILES.length - completedCount;
                     // 當前版起點:若已有版本完成則從最後完成時間算起,否則從總起點
                     const currentVerStartMs = genLastCompleteMs || genStartMs;
                     const currentVerElapsed = currentVerStartMs ? Math.floor((Date.now() - currentVerStartMs) / 1000) : 0;
-                    // 當前版已用(上限 EST),剩 = 當前版剩 + 還沒跑的版本數 × EST
-                    const currentVerUsed = Math.min(EST_PER_VER_SEC, currentVerElapsed);
-                    const currentVerRemain = Math.max(0, EST_PER_VER_SEC - currentVerElapsed);
-                    const remainSec = currentVerRemain + Math.max(0, remainingCount - 1) * EST_PER_VER_SEC;
-                    // 進度:完成版本 + 當前版已用
-                    const totalSec = EST_PER_VER_SEC * GEN_PROFILES.length;
-                    const progressSec = completedCount * EST_PER_VER_SEC + currentVerUsed;
+                    const currentVerEst = perVerEst[completedCount] ?? perVerEst[perVerEst.length - 1];
+                    const currentVerUsed = Math.min(currentVerEst, currentVerElapsed);
+                    const currentVerRemain = Math.max(0, currentVerEst - currentVerElapsed);
+                    // 剩餘 = 當前版還剩 + 之後各版 EST 加總
+                    const remainingVersEst = perVerEst.slice(completedCount + 1).reduce((a,b) => a + b, 0);
+                    const remainSec = currentVerRemain + remainingVersEst;
+                    // 進度 = 已完成各版 EST 加總 + 當前版已用
+                    const completedEst = perVerEst.slice(0, completedCount).reduce((a,b) => a + b, 0);
+                    const progressSec = completedEst + currentVerUsed;
                     const progressPct = Math.min(95, Math.round(progressSec / totalSec * 100));
                     const mm = Math.floor(remainSec / 60);
                     const ss = remainSec % 60;
@@ -5279,12 +5288,12 @@ export default function AdminPage() {
                                     );
                                   })()}
                                 </div>
-                                {/* ── 底部按鈕:選這版(窄) + 下載 icon(寬) — 與上方加大間距避免誤點 */}
-                                <div style={{ display:"flex", gap:10, marginTop:20, paddingTop:12, borderTop:"1px solid #f1f5f9", alignItems:"center", justifyContent:"space-between" }}>
+                                {/* ── 底部按鈕:選這版(3/5) + 下載 icon(2/5) — 與上方加大間距避免誤點 */}
+                                <div style={{ display:"flex", gap:10, marginTop:20, paddingTop:12, borderTop:"1px solid #f1f5f9", alignItems:"center" }}>
                                   <button
                                     className={`btn btn-sm ${isSelected ? "btn-primary" : "btn-gray"}`}
                                     onClick={() => setSelectedProfile(p.key)}
-                                    style={{ minWidth:88, padding:"6px 14px" }}>
+                                    style={{ flex:3, padding:"6px 14px" }}>
                                     {isSelected ? "✓ 已選擇" : "選這版"}
                                   </button>
                                   <button
@@ -5292,7 +5301,7 @@ export default function AdminPage() {
                                     onClick={() => downloadVersionTemp(p.key)}
                                     title="匯出暫時班表"
                                     aria-label="匯出暫時班表"
-                                    style={{ padding:"6px 22px", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                                    style={{ flex:2, padding:"6px 0", display:"flex", alignItems:"center", justifyContent:"center" }}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                                       <polyline points="7 10 12 15 17 10"/>

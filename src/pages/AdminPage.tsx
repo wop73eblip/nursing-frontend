@@ -2303,7 +2303,6 @@ export default function AdminPage() {
                 setTab(t.key);
               }
             }}>
-            <TabIcon p={t.icon} />
             {t.label}
           </button>
         ))}

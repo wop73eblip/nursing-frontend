@@ -1990,15 +1990,29 @@ export default function AdminPage() {
     return { cls, style };
   }
 
-  const TABS: { key: Tab; label: string }[] = [
-    { key:"schedule",   label:"手動填寫" },
-    { key:"cycle",      label:"排班週期" },
-    { key:"rules",      label:"排班規則" },
-    { key:"rules_overview", label:"規則總覽" },
-    { key:"generate",   label:"一鍵生成" },
-    { key:"users",      label:"帳號管理" },
-    { key:"shifts_cfg", label:"班別設定" },
-    { key:"logs",       label:"操作紀錄" },
+  // 每個 tab 一個 inline SVG icon(16px,outline style);顏色跟字體顏色連動(stroke:currentColor)
+  const ICON = {
+    edit:  <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>,
+    cal:   <><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></>,
+    rules: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></>,
+    list:  <><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></>,
+    spark: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM5 3v4M3 5h4M19 17v4M17 19h4"/>,
+    users: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
+    tag:   <><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></>,
+    log:   <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>,
+  } as const;
+  const TabIcon = ({ p }: { p: React.ReactNode }) => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink:0 }}>{p}</svg>
+  );
+  const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
+    { key:"schedule",       label:"手動填寫", icon: ICON.edit },
+    { key:"cycle",          label:"排班週期", icon: ICON.cal },
+    { key:"rules",          label:"排班規則", icon: ICON.rules },
+    { key:"rules_overview", label:"規則總覽", icon: ICON.list },
+    { key:"generate",       label:"一鍵生成", icon: ICON.spark },
+    { key:"users",          label:"帳號管理", icon: ICON.users },
+    { key:"shifts_cfg",     label:"班別設定", icon: ICON.tag },
+    { key:"logs",           label:"操作紀錄", icon: ICON.log },
   ];
 
   return (
@@ -2020,21 +2034,23 @@ export default function AdminPage() {
         .ap-nav-l { display: flex; align-items: center; gap: 10px; }
         .ap-nav-r { display: flex; align-items: center; gap: 8px; }
 
-        /* Tab bar */
+        /* Tab bar — Pill 風格:淡藍 active 底、淡灰 hover、Tabler-style icon */
         .ap-tabs {
           position: sticky; top: 52px; z-index: 100;
           background: #fff; border-bottom: 1px solid #e5e7eb;
-          display: flex; flex-wrap: wrap; gap: 0;
+          display: flex; flex-wrap: wrap; gap: 4px;
+          padding: 6px 8px;
           box-shadow: 0 1px 3px rgba(0,0,0,.06);
         }
         .ap-tab {
-          padding: 12px 16px; border: none; background: transparent; cursor: pointer;
-          font-family: inherit; font-size: 13px; font-weight: 500; white-space: nowrap;
-          border-bottom: 2px solid transparent; color: #6b7280;
-          transition: color .15s, border-color .15s;
+          display: inline-flex; align-items: center; gap: 6px;
+          padding: 8px 12px; border: none; background: transparent; cursor: pointer;
+          font-family: inherit; font-size: 13px; font-weight: 400; white-space: nowrap;
+          border-radius: 8px; color: #6b7280;
+          transition: background .15s, color .15s;
         }
-        .ap-tab.active { color: #1d4ed8; border-bottom-color: #1d4ed8; font-weight: 700; }
-        .ap-tab:hover:not(.active) { color: #374151; background: #f8fafc; }
+        .ap-tab:hover:not(.active) { background: #f3f4f6; color: #374151; }
+        .ap-tab.active { background: #e6f1fb; color: #0c447c; font-weight: 500; }
 
         /* Layout */
         .ap-root { max-width: 100vw; box-sizing: border-box; }
@@ -2287,6 +2303,7 @@ export default function AdminPage() {
                 setTab(t.key);
               }
             }}>
+            <TabIcon p={t.icon} />
             {t.label}
           </button>
         ))}

@@ -251,6 +251,11 @@ export default function AdminPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [schedule, setSchedule] = useState<ShiftRow[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+  // 操作紀錄 篩選:時間/操作者/護理師
+  const [logFilterDate, setLogFilterDate] = useState<string>("");       // YYYY-MM-DD
+  const [logFilterOperator, setLogFilterOperator] = useState<string>(""); // uid
+  const [logFilterNurse, setLogFilterNurse] = useState<string>("");     // uid
+  const [logFilterPopover, setLogFilterPopover] = useState<null | "date" | "operator" | "nurse">(null);
   const [, setAllRules] = useState<any>({});
 
   // 班別設定（從 rules 讀出，預設為 DEFAULT）
@@ -5455,6 +5460,59 @@ export default function AdminPage() {
                 </span>
               ))}
             </div>
+            {/* ── 篩選 panel:active filter badges + 展開的 input/select */}
+            {(logFilterDate || logFilterOperator || logFilterNurse || logFilterPopover) && (() => {
+              const operatorsSet = Array.from(new Set(logs.map(l => l.operator_uid).filter(Boolean)));
+              const nursesSet = Array.from(new Set(logs.map(l => l.nurse_uid).filter(Boolean)));
+              const nameOf = (uid: string) => users.find(u => u.uid === uid)?.name ?? uid;
+              const chip = (label: string, onClear: () => void) => (
+                <span style={{ display:"inline-flex", alignItems:"center", gap:4, background:"#dbeafe", color:"#1e40af", fontSize:11, padding:"3px 4px 3px 8px", borderRadius:12, fontWeight:600 }}>
+                  {label}
+                  <button onClick={onClear} style={{ background:"transparent", border:"none", color:"#1e40af", cursor:"pointer", padding:"0 4px", fontSize:13, lineHeight:1 }} aria-label="清除">×</button>
+                </span>
+              );
+              return (
+                <div style={{ padding:"8px 14px", borderBottom:"1px solid #f3f4f6", background:"#f8fafc", display:"flex", flexWrap:"wrap", gap:8, alignItems:"center" }}>
+                  {logFilterDate && chip(`時間:${logFilterDate}`, () => setLogFilterDate(""))}
+                  {logFilterOperator && chip(`操作者:${nameOf(logFilterOperator)}`, () => setLogFilterOperator(""))}
+                  {logFilterNurse && chip(`護理師:${nameOf(logFilterNurse)}`, () => setLogFilterNurse(""))}
+                  {(logFilterDate || logFilterOperator || logFilterNurse) && (
+                    <button onClick={() => { setLogFilterDate(""); setLogFilterOperator(""); setLogFilterNurse(""); setLogFilterPopover(null); }}
+                      style={{ background:"transparent", border:"1px solid #e5e7eb", color:"#6b7280", fontSize:11, padding:"3px 10px", borderRadius:6, cursor:"pointer" }}>全部清除</button>
+                  )}
+                  {logFilterPopover === "date" && (
+                    <span style={{ display:"inline-flex", alignItems:"center", gap:6, marginLeft:"auto" }}>
+                      <span style={{ fontSize:11, color:"#6b7280" }}>篩選時間:</span>
+                      <input type="date" value={logFilterDate} onChange={e => { setLogFilterDate(e.target.value); setLogFilterPopover(null); }}
+                        style={{ fontSize:12, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6 }} autoFocus />
+                      <button onClick={() => setLogFilterPopover(null)} style={{ background:"transparent", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
+                    </span>
+                  )}
+                  {logFilterPopover === "operator" && (
+                    <span style={{ display:"inline-flex", alignItems:"center", gap:6, marginLeft:"auto" }}>
+                      <span style={{ fontSize:11, color:"#6b7280" }}>篩選操作者:</span>
+                      <select value={logFilterOperator} onChange={e => { setLogFilterOperator(e.target.value); setLogFilterPopover(null); }}
+                        style={{ fontSize:12, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6, maxWidth:160 }} autoFocus>
+                        <option value="">— 全部 —</option>
+                        {operatorsSet.map(uid => <option key={uid} value={uid}>{nameOf(uid)}</option>)}
+                      </select>
+                      <button onClick={() => setLogFilterPopover(null)} style={{ background:"transparent", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
+                    </span>
+                  )}
+                  {logFilterPopover === "nurse" && (
+                    <span style={{ display:"inline-flex", alignItems:"center", gap:6, marginLeft:"auto" }}>
+                      <span style={{ fontSize:11, color:"#6b7280" }}>篩選護理師:</span>
+                      <select value={logFilterNurse} onChange={e => { setLogFilterNurse(e.target.value); setLogFilterPopover(null); }}
+                        style={{ fontSize:12, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6, maxWidth:160 }} autoFocus>
+                        <option value="">— 全部 —</option>
+                        {nursesSet.map(uid => <option key={uid} value={uid}>{nameOf(uid)}</option>)}
+                      </select>
+                      <button onClick={() => setLogFilterPopover(null)} style={{ background:"transparent", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
             <div style={{ overflowX:"auto", overflowY:"auto", maxHeight:"65vh" }}>
               <table style={{ width:"100%", borderCollapse:"collapse", tableLayout:"fixed", minWidth:320 }}>
                 <colgroup>
@@ -5468,13 +5526,39 @@ export default function AdminPage() {
                 </colgroup>
                 <thead>
                   <tr style={{ position:"sticky", top:0, zIndex:10, background:"#f8fafc" }}>
-                    {["時間","操作者","角色","動作","護理師","日期","班別"].map(h => (
-                      <th key={h} style={{ padding:"8px 4px", fontSize:12, fontWeight:700, color:"#6b7280", textAlign:"center", borderBottom:"2px solid #e5e7eb", background:"#f8fafc", whiteSpace:"nowrap" }}>{h}</th>
-                    ))}
+                    {(["時間","操作者","角色","動作","護理師","日期","班別"] as const).map(h => {
+                      const thBase: React.CSSProperties = { padding:"8px 4px", fontSize:12, fontWeight:700, color:"#6b7280", textAlign:"center", borderBottom:"2px solid #e5e7eb", background:"#f8fafc", whiteSpace:"nowrap" };
+                      const isFilterable = h === "時間" || h === "操作者" || h === "護理師";
+                      const popKey = h === "時間" ? "date" : h === "操作者" ? "operator" : h === "護理師" ? "nurse" : null;
+                      const activeVal = h === "時間" ? logFilterDate : h === "操作者" ? logFilterOperator : h === "護理師" ? logFilterNurse : "";
+                      return (
+                        <th key={h} style={thBase}>
+                          {isFilterable ? (
+                            <span
+                              onClick={() => setLogFilterPopover(logFilterPopover === popKey ? null : popKey)}
+                              style={{ cursor:"pointer", display:"inline-flex", alignItems:"center", gap:3, color: activeVal ? "#2563eb" : "#6b7280", textDecoration: activeVal ? "underline" : "none" }}
+                              title="點擊篩選"
+                            >
+                              {h}<span style={{ fontSize:9, opacity:0.7 }}>▾</span>
+                            </span>
+                          ) : h}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
-                  {logs.map((log, i) => {
+                  {(() => {
+                    // 篩選套用
+                    const filtered = logs.filter(l => {
+                      if (logFilterDate && dayjs(l.created_at).format("YYYY-MM-DD") !== logFilterDate) return false;
+                      if (logFilterOperator && l.operator_uid !== logFilterOperator) return false;
+                      // 護理師篩選:nurse_uid 必須匹配,無 nurse_uid 的 log 直接跳過
+                      if (logFilterNurse && l.nurse_uid !== logFilterNurse) return false;
+                      return true;
+                    });
+                    return filtered;
+                  })().map((log, i) => {
                     const operatorName = users.find(u => u.uid === log.operator_uid)?.name ?? log.operator_uid;
                     const nurseName    = users.find(u => u.uid === log.nurse_uid)?.name ?? log.nurse_uid;
                     const roleShort: Record<string,string> = { nurse:"護", dual:"兼", admin:"管", superadmin:"超" };
@@ -5554,6 +5638,14 @@ export default function AdminPage() {
                   })}
                   {!logs.length && (
                     <tr><td colSpan={7} style={{ textAlign:"center", padding:40, color:"#9ca3af" }}>尚無操作紀錄</td></tr>
+                  )}
+                  {!!logs.length && !logs.filter(l => {
+                    if (logFilterDate && dayjs(l.created_at).format("YYYY-MM-DD") !== logFilterDate) return false;
+                    if (logFilterOperator && l.operator_uid !== logFilterOperator) return false;
+                    if (logFilterNurse && l.nurse_uid !== logFilterNurse) return false;
+                    return true;
+                  }).length && (
+                    <tr><td colSpan={7} style={{ textAlign:"center", padding:40, color:"#9ca3af" }}>無符合篩選條件的紀錄</td></tr>
                   )}
                 </tbody>
               </table>

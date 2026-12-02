@@ -506,6 +506,8 @@ export default function AdminPage() {
   const [generating, setGenerating] = useState(false);
   // 生成開始時間(ms),用來估算剩餘時間(skeleton 進度條用)
   const [genStartMs, setGenStartMs] = useState<number>(0);
+  // 上一版完成的時間戳,用來 reset 當前版倒數(讓三版都有獨立倒數)
+  const [genLastCompleteMs, setGenLastCompleteMs] = useState<number>(0);
   // 每秒 tick 讓倒數動起來
   const [, setNowTick] = useState(0);
   useEffect(() => {
@@ -4358,6 +4360,7 @@ export default function AdminPage() {
           async function runGenerate() {
             genCanceledRef.current = false;
             setGenStartMs(Date.now());
+            setGenLastCompleteMs(0);
             setGenerating(true);
             setGenResult(""); setCommitResult("");
             setGenVersions({}); setSelectedProfile(null);
@@ -4411,6 +4414,8 @@ export default function AdminPage() {
                 };
               }
               setGenVersions({ ...results });
+              // 每版完成 → reset 當前版倒數起點,讓下一版有獨立 60s 倒數
+              setGenLastCompleteMs(Date.now());
             }
             genAbortRef.current = null;
             setGenerating(false);
@@ -4967,14 +4972,19 @@ export default function AdminPage() {
                   {/* ── 生成中 banner:總進度條 + 剩餘時間 + 次要樣式取消按鈕 */}
                   {generating ? (() => {
                     const EST_PER_VER_SEC = 60;  // 每版預估 60 秒(含 LOCAL-RESOLVE)
-                    const totalSec = EST_PER_VER_SEC * GEN_PROFILES.length;
-                    const elapsedSec = genStartMs ? Math.floor((Date.now() - genStartMs) / 1000) : 0;
                     const completedCount = GEN_PROFILES.filter(pp => genVersions[pp.key]).length;
-                    // 進度 = 完成版本數比例 + 當前版本估算(elapsed - completed*EST)
-                    const currentSecInVer = Math.max(0, elapsedSec - completedCount * EST_PER_VER_SEC);
-                    const progressSec = completedCount * EST_PER_VER_SEC + Math.min(EST_PER_VER_SEC, currentSecInVer);
+                    const remainingCount = GEN_PROFILES.length - completedCount;
+                    // 當前版起點:若已有版本完成則從最後完成時間算起,否則從總起點
+                    const currentVerStartMs = genLastCompleteMs || genStartMs;
+                    const currentVerElapsed = currentVerStartMs ? Math.floor((Date.now() - currentVerStartMs) / 1000) : 0;
+                    // 當前版已用(上限 EST),剩 = 當前版剩 + 還沒跑的版本數 × EST
+                    const currentVerUsed = Math.min(EST_PER_VER_SEC, currentVerElapsed);
+                    const currentVerRemain = Math.max(0, EST_PER_VER_SEC - currentVerElapsed);
+                    const remainSec = currentVerRemain + Math.max(0, remainingCount - 1) * EST_PER_VER_SEC;
+                    // 進度:完成版本 + 當前版已用
+                    const totalSec = EST_PER_VER_SEC * GEN_PROFILES.length;
+                    const progressSec = completedCount * EST_PER_VER_SEC + currentVerUsed;
                     const progressPct = Math.min(95, Math.round(progressSec / totalSec * 100));
-                    const remainSec = Math.max(0, totalSec - progressSec);
                     const mm = Math.floor(remainSec / 60);
                     const ss = remainSec % 60;
                     return (
@@ -5263,12 +5273,12 @@ export default function AdminPage() {
                                     );
                                   })()}
                                 </div>
-                                {/* ── 底部按鈕:選這版 + 下載 icon */}
-                                <div style={{ display:"flex", gap:6, marginTop:12, alignItems:"center" }}>
+                                {/* ── 底部按鈕:選這版(窄) + 下載 icon(寬) — 與上方加大間距避免誤點 */}
+                                <div style={{ display:"flex", gap:10, marginTop:20, paddingTop:12, borderTop:"1px solid #f1f5f9", alignItems:"center", justifyContent:"space-between" }}>
                                   <button
                                     className={`btn btn-sm ${isSelected ? "btn-primary" : "btn-gray"}`}
                                     onClick={() => setSelectedProfile(p.key)}
-                                    style={{ flex:1 }}>
+                                    style={{ minWidth:88, padding:"6px 14px" }}>
                                     {isSelected ? "✓ 已選擇" : "選這版"}
                                   </button>
                                   <button
@@ -5276,7 +5286,7 @@ export default function AdminPage() {
                                     onClick={() => downloadVersionTemp(p.key)}
                                     title="匯出暫時班表"
                                     aria-label="匯出暫時班表"
-                                    style={{ padding:"6px 10px", display:"flex", alignItems:"center", justifyContent:"center" }}>
+                                    style={{ padding:"6px 22px", display:"flex", alignItems:"center", justifyContent:"center" }}>
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                                       <polyline points="7 10 12 15 17 10"/>

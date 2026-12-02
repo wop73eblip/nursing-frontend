@@ -4971,7 +4971,7 @@ export default function AdminPage() {
 
                   {/* ── 生成中 banner:總進度條 + 剩餘時間 + 次要樣式取消按鈕 */}
                   {generating ? (() => {
-                    const EST_PER_VER_SEC = 60;  // 每版預估 60 秒(含 LOCAL-RESOLVE)
+                    const EST_PER_VER_SEC = 120;  // 每版預估 120 秒(實測含 LOCAL-RESOLVE 約 110-130s)
                     const completedCount = GEN_PROFILES.filter(pp => genVersions[pp.key]).length;
                     const remainingCount = GEN_PROFILES.length - completedCount;
                     // 當前版起點:若已有版本完成則從最後完成時間算起,否則從總起點
@@ -4987,13 +4987,19 @@ export default function AdminPage() {
                     const progressPct = Math.min(95, Math.round(progressSec / totalSec * 100));
                     const mm = Math.floor(remainSec / 60);
                     const ss = remainSec % 60;
+                    // 當前版已超過預估時間 → 改顯示「即將完成」避免卡 0:00
+                    const countdownOverrun = remainSec <= 5;
                     return (
                       <div style={{ background:"#ffffff", border:"1px solid #e2e8f0", borderRadius:12, padding:"14px 16px" }}>
                         <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:12, marginBottom:10 }}>
                           <div>
                             <div style={{ fontSize:13, fontWeight:500, color:"#0f172a" }}>正在生成三種版本</div>
                             <div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>
-                              剩餘約 <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:500, color:"#0f172a" }}>{mm}:{ss.toString().padStart(2, "0")}</span>
+                              {countdownOverrun ? (
+                                <span style={{ fontWeight:500, color:"#0f172a" }}>即將完成</span>
+                              ) : (
+                                <>剩餘約 <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:500, color:"#0f172a" }}>{mm}:{ss.toString().padStart(2, "0")}</span></>
+                              )}
                               <span style={{ marginLeft:8 }}>已完成 {completedCount} / {GEN_PROFILES.length}</span>
                             </div>
                           </div>

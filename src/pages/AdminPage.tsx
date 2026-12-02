@@ -5612,6 +5612,22 @@ export default function AdminPage() {
                               else if (hasB && hasA && before !== after)
                                                         m = { label:"✎更改", color:"#9333ea", desc:"該日原本已有班別,這次改為不同的班別" };
                               else                      m = { label:"編輯",   color:"#6b7280", desc:"設定或變更該日的班別內容(前後值相同,可能來自舊紀錄或無差異的覆寫)" };
+                            } else if (log.action === "rule_change") {
+                              const chs = (log as any).detail?.changes || [];
+                              m = { label:"⚙規則", color:"#6366f1", desc:`排班規則變更:${chs.length} 項 top-level key` };
+                            } else if (log.action === "user_create") {
+                              m = { label:"👤新增", color:"#2563eb", desc:"新增帳號" };
+                            } else if (log.action === "user_update") {
+                              const chs = (log as any).detail?.changes || [];
+                              m = { label:"✎改帳", color:"#9333ea", desc:`變更帳號屬性:${chs.length} 欄` };
+                            } else if (log.action === "user_delete") {
+                              m = { label:"✖刪帳", color:"#dc2626", desc:"刪除帳號" };
+                            } else if (log.action === "user_reset_password") {
+                              m = { label:"🔑改密", color:"#f59e0b", desc:"重設密碼(不記密碼內容)" };
+                            } else if (log.action === "user_reorder") {
+                              m = { label:"↕排序", color:"#6b7280", desc:"帳號排序更新" };
+                            } else if (log.action === "terminate_cascade") {
+                              m = { label:"🗑離職cascade", color:"#b91c1c", desc:"設定離職日 → 清除離職日後的排班" };
                             } else {
                               m = { label: log.action, color:"#6b7280", desc:`動作:${log.action}` };
                             }
@@ -5624,10 +5640,52 @@ export default function AdminPage() {
                             );
                           })()}
                         </td>
-                        <td style={{ ...tdC, fontSize:12, fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{nurseName}</td>
-                        <td style={{ ...tdC, fontSize:12, color:"#374151" }}>{logDate}</td>
+                        <td style={{ ...tdC, fontSize:12, fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                          {log.action === "rule_change" ? <span style={{ color:"#9ca3af" }}>系統</span>
+                           : (log.nurse_uid ? nurseName : <span style={{ color:"#d1d5db" }}>—</span>)}
+                        </td>
+                        <td style={{ ...tdC, fontSize:12, color:"#374151" }}>
+                          {logDate || <span style={{ color:"#d1d5db" }}>—</span>}
+                        </td>
                         <td style={{ ...tdC }}>
                           {(() => {
+                            // rule_change / user_* actions:顯示 detail 摘要
+                            if (log.action === "rule_change") {
+                              const chs = (log as any).detail?.changes || [];
+                              if (!chs.length) return <span style={{ color:"#d1d5db" }}>—</span>;
+                              return (
+                                <span
+                                  style={{ fontSize:11, color:"#4f46e5", cursor:"help", textDecoration:"underline dotted", textUnderlineOffset:3 }}
+                                  title={chs.map((c:any) => c.sub_changes
+                                    ? `${c.key}: ${c.sub_changes.map((s:any) => `${s.key} ${JSON.stringify(s.before)}→${JSON.stringify(s.after)}`).join(", ")}`
+                                    : `${c.key}: ${JSON.stringify(c.before)}→${JSON.stringify(c.after)}`
+                                  ).join("\n")}
+                                  onClick={() => showToast(chs.map((c:any) => `${c.key}${c.sub_changes ? `(${c.sub_changes.length}項)` : ""}`).join(", "))}
+                                >{chs.slice(0,3).map((c:any) => c.key).join(" · ")}{chs.length > 3 ? ` +${chs.length-3}` : ""}</span>
+                              );
+                            }
+                            if (log.action === "user_update") {
+                              const chs = (log as any).detail?.changes || [];
+                              if (!chs.length) return <span style={{ color:"#d1d5db" }}>—</span>;
+                              return (
+                                <span
+                                  style={{ fontSize:11, color:"#9333ea", cursor:"help", textDecoration:"underline dotted", textUnderlineOffset:3 }}
+                                  title={chs.map((c:any) => `${c.key}: ${JSON.stringify(c.before)}→${JSON.stringify(c.after)}`).join("\n")}
+                                >{chs.map((c:any) => c.key).join(", ")}</span>
+                              );
+                            }
+                            if (log.action === "user_create" || log.action === "user_delete") {
+                              const d = (log as any).detail || {};
+                              return <span style={{ fontSize:11, color:"#6b7280" }}>{d.name || ""} {d.role || ""}</span>;
+                            }
+                            if (log.action === "user_reset_password") {
+                              return <span style={{ color:"#d1d5db" }}>—</span>;
+                            }
+                            if (log.action === "user_reorder") {
+                              const d = (log as any).detail || {};
+                              return <span style={{ fontSize:11, color:"#6b7280" }}>{d.count ?? "?"} 人</span>;
+                            }
+                            // 預設:原 shift edit 顯示 (before → after)
                             const before = (log as any).before_shift as (string | null | undefined);
                             const after  = log.shift as (string | null | undefined);
                             const bLbl = before ? before : "─";

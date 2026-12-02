@@ -5479,8 +5479,12 @@ export default function AdminPage() {
             </div>
             {/* ── 篩選 panel:active filter badges + 展開的 input/select */}
             {(logFilterDate || logFilterOperator || logFilterNurse || logFilterPopover) && (() => {
-              const operatorsSet = Array.from(new Set(logs.map(l => l.operator_uid).filter(Boolean)));
-              const nursesSet = Array.from(new Set(logs.map(l => l.nurse_uid).filter(Boolean)));
+              // 以帳號管理的順序(users.sort_order)排列,只列 logs 裡出現過的 uid,較好找人
+              const opSet = new Set(logs.map(l => l.operator_uid).filter(Boolean));
+              const nuSet = new Set(logs.map(l => l.nurse_uid).filter(Boolean));
+              const usersSorted = [...users].sort((a, b) => (a.sort_order ?? 9999) - (b.sort_order ?? 9999));
+              const operatorsSet = usersSorted.filter(u => opSet.has(u.uid)).map(u => u.uid);
+              const nursesSet = usersSorted.filter(u => nuSet.has(u.uid)).map(u => u.uid);
               const nameOf = (uid: string) => users.find(u => u.uid === uid)?.name ?? uid;
               const chip = (label: string, onClear: () => void) => (
                 <span style={{ display:"inline-flex", alignItems:"center", gap:4, background:"#dbeafe", color:"#1e40af", fontSize:11, padding:"3px 4px 3px 8px", borderRadius:12, fontWeight:600 }}>

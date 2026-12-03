@@ -2001,9 +2001,6 @@ export default function AdminPage() {
     tag:   <><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></>,
     log:   <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>,
   } as const;
-  const TabIcon = ({ p }: { p: React.ReactNode }) => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink:0 }}>{p}</svg>
-  );
   const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key:"schedule",       label:"手動填寫", icon: ICON.edit },
     { key:"cycle",          label:"排班週期", icon: ICON.cal },
@@ -4369,10 +4366,6 @@ export default function AdminPage() {
             ? Array.from({ length: dPeriod }, (_, i) => dayjs(dCycle.start_date).add(i, "day").format("YYYY-MM-DD"))
             : [];
 
-          const unconfirmedCount = schedule.filter(r => dCycleDays.includes(r.date) && !r.confirmed && r.shift).length;
-          const confirmedCount   = schedule.filter(r => dCycleDays.includes(r.date) && r.confirmed && r.shift).length;
-          const filledCount      = schedule.filter(r => dCycleDays.includes(r.date) && r.shift).length;
-
           function cancelGenerate() {
             genCanceledRef.current = true;
             try { genAbortRef.current?.abort(); } catch {}
@@ -4566,16 +4559,6 @@ export default function AdminPage() {
             }
           }
 
-          // 確認清單 item
-          const CheckItem = ({ ok, warn, label }: { ok: boolean; warn?: boolean; label: string }) => (
-            <div style={{ display:"flex", alignItems:"center", gap:8, fontSize:13 }}>
-              <span style={{ fontSize:15, color: ok ? "#16a34a" : warn ? "#d97706" : "#dc2626", flexShrink:0 }}>
-                {ok ? "✓" : warn ? "！" : "✗"}
-              </span>
-              <span style={{ color: ok ? "#374151" : warn ? "#92400e" : "#dc2626" }}>{label}</span>
-            </div>
-          );
-
           return (
           <div style={{ display:"flex", flexDirection:"column", gap:16, maxWidth:620 }}>
             <div className="card">
@@ -4583,37 +4566,58 @@ export default function AdminPage() {
               <div className="card-body">
                 <div className="fl">
 
-                  {/* ── 生成前確認清單 */}
-                  <div className="setting-section">
-                    <div className="setting-title">生成前確認清單</div>
-                    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                      <CheckItem
-                        ok={dCycleIsSet}
-                        label={dCycleIsSet
-                          ? `排班週期：${dCycle.start_date} ～ ${dCycle.end_date}（${dCycle.period_days} 天）`
-                          : "尚未設定排班週期，請先至「排班週期」tab 設定"}
-                      />
-                      {(() => {
-                        const _tr = schedulableNurses.filter(u => u.is_trainee).length;
-                        const _cl = schedulableNurses.length - _tr;
-                        const lbl = _tr > 0
-                          ? `護理師人數：${schedulableNurses.length} 人（不含行政；臨床 ${_cl}、新人 ${_tr}）`
-                          : `護理師人數：${schedulableNurses.length} 人（不含行政人員）`;
-                        return <CheckItem ok={schedulableNurses.length > 0} label={lbl} />;
-                      })()}
-                      <CheckItem
-                        ok={true}
-                        label={`全職應休 ${dFullOff} 天｜半職應休 ${dPartOff} 天`}
-                      />
-                      <CheckItem
-                        ok={filledCount === 0}
-                        warn={filledCount > 0 && unconfirmedCount === 0}
-                        label={filledCount === 0
-                          ? "目前無已填班別，將全部由系統生成"
-                          : `已填 ${filledCount} 格（已確認 ${confirmedCount} 格、待確認 ${unconfirmedCount} 格）——空白格子將由系統填入`}
-                      />
-                    </div>
-                  </div>
+                  {/* ── 生成前確認：4 個 metric 卡 */}
+                  {(() => {
+                    const _tr = schedulableNurses.filter(u => u.is_trainee).length;
+                    const _cl = schedulableNurses.length - _tr;
+                    const cards: { label: string; value: React.ReactNode; sub?: string; ok: boolean }[] = [
+                      {
+                        label: "排班週期",
+                        value: dCycleIsSet ? <>{dCycle.period_days}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400 }}> 天</span></> : "未設定",
+                        sub: dCycleIsSet ? `${dCycle.start_date} ~ ${dCycle.end_date}` : "請至「排班週期」tab 設定",
+                        ok: dCycleIsSet,
+                      },
+                      {
+                        label: "護理師人數",
+                        value: <>{schedulableNurses.length}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400 }}> 人</span></>,
+                        sub: _tr > 0 ? `臨床 ${_cl} · 新人 ${_tr}` : "不含行政",
+                        ok: schedulableNurses.length > 0,
+                      },
+                      {
+                        label: "全職應休",
+                        value: <>{dFullOff}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400 }}> 天</span></>,
+                        ok: true,
+                      },
+                      {
+                        label: "半職應休",
+                        value: <>{dPartOff}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400 }}> 天</span></>,
+                        ok: true,
+                      },
+                    ];
+                    return (
+                      <div style={{ display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:8 }}>
+                        {cards.map((c, i) => (
+                          <div key={i} style={{
+                            background: c.ok ? "#fff" : "#fef2f2",
+                            border: `1px solid ${c.ok ? "#e5e7eb" : "#fecaca"}`,
+                            borderRadius: 10, padding: "10px 12px",
+                          }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>
+                              {c.label}
+                            </div>
+                            <div style={{ fontSize:20, fontWeight:600, color: c.ok ? "#111827" : "#dc2626", lineHeight:1.1 }}>
+                              {c.value}
+                            </div>
+                            {c.sub && (
+                              <div style={{ fontSize:10.5, color:"#9ca3af", marginTop:4, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                                {c.sub}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {/* ── 上月資料異常偵測 (H14 雙週期軟目標相關) */}
                   {(() => {
@@ -4742,73 +4746,92 @@ export default function AdminPage() {
                     };
 
                     return (
-                      <div style={{
-                        background:"#fffbeb", border:"1px solid #fde68a", borderRadius:10, padding:"12px 14px",
+                      <details style={{
+                        background:"#fffbeb", border:"1px solid #fde68a", borderRadius:10,
                         fontSize:13, color:"#78350f",
                       }}>
-                        <div style={{ fontWeight:700, marginBottom:8, display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-                          <span>⚠ 上月資料提示({anomalies.length} 人)</span>
-                          <span style={{ fontSize:11, fontWeight:500 }}>
-                            H14:{dualCap === 0 ? "已關閉" : `軟目標 DUAL=${dualCap}、每單位罰 ${h14Pen}`}
+                        <summary style={{ listStyle:"none", cursor:"pointer", padding:"10px 14px", display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", fontWeight:700 }}>
+                          <span>⚠ 上月資料提示</span>
+                          <span style={{ fontSize:11, fontWeight:700, color:"#92400e", padding:"2px 8px", background:"#fde68a", borderRadius:999 }}>
+                            {anomalies.length} 人需調整
                           </span>
                           {fallbackCount > 0 && (
                             <span style={{ fontSize:11, fontWeight:700, color:"#1e40af", padding:"2px 6px", background:"#dbeafe", borderRadius:4 }}>
-                              {fallbackCount} 人跨 attr 補償
+                              {fallbackCount} 跨 attr
                             </span>
                           )}
                           {overCount > 0 && (
                             <span style={{ fontSize:11, fontWeight:700, color:"#9a3412", padding:"2px 6px", background:"#ffedd5", borderRadius:4 }}>
-                              {overCount} 人需極端補償
+                              {overCount} 極端補償
                             </span>
                           )}
                           {heavyCount > 0 && (
                             <span style={{ fontSize:11, fontWeight:700, color:"#991b1b", padding:"2px 6px", background:"#fee2e2", borderRadius:4 }}>
-                              {heavyCount} 人本月補不完 → H14 罰值高
+                              {heavyCount} 補不完
                             </span>
                           )}
-                        </div>
-                        <div style={{ display:"flex", flexDirection:"column", gap:6, fontSize:12 }}>
-                          {anomalies.map(a => (
-                            <div key={a.uid} style={{
-                              padding:"6px 10px", background:"#fff",
-                              border:"1px solid #fde68a",
-                              borderLeft:`3px solid ${anomalyBorder(a)}`,
-                              borderRadius:6,
-                            }}>
-                              <div style={{ fontWeight:700, color:"#374151" }}>
-                                {a.name}<span style={{ color:"#6b7280", fontWeight:400 }}>({a.attr})</span>
-                                <span style={{ marginLeft:8, color:"#6b7280", fontWeight:400 }}>上月 D:E:N = {a.pc.D}:{a.pc.E}:{a.pc.N}</span>
-                              </div>
-                              <ul style={{ margin:"4px 0 0 18px", padding:0 }}>
-                                {a.issues.map((it, k) => (
-                                  <li key={k} style={{ color: sevColor(it.sev) }}>{it.text}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          ))}
-                        </div>
-                        {dualCap > 0 && (heavyCount > 0 || overCount > 0) && (
-                          <div style={{ marginTop:8, fontSize:11.5, color:"#78350f", lineHeight:1.6 }}>
-                            💡 H14 是「軟目標」,超出只是加罰不會 INFEASIBLE。若不想被罰太重,可到「進階調參 → 硬規則參數」放寬 <b>RATIO_CAP_DAYS_DUAL</b>(如 5-7)、降低 <b>H14_SOFT_PENALTY</b>(如 500),或直接設 DUAL=0 關閉 H14
+                          <span style={{ marginLeft:"auto", fontSize:11, fontWeight:500, color:"#78350f" }}>⌄ 展開</span>
+                        </summary>
+                        <div style={{ padding:"0 14px 12px" }}>
+                          <div style={{ fontSize:11, color:"#78350f", marginBottom:8 }}>
+                            H14:{dualCap === 0 ? "已關閉" : `軟目標 DUAL=${dualCap}、每單位罰 ${h14Pen}`}
                           </div>
-                        )}
-                      </div>
+                          <div style={{ display:"flex", flexDirection:"column", gap:6, fontSize:12 }}>
+                            {anomalies.map(a => {
+                              const longIssues = a.issues.filter(i => i.text.length > 50);
+                              const shortIssues = a.issues.filter(i => i.text.length <= 50);
+                              return (
+                                <div key={a.uid} style={{
+                                  padding:"6px 10px", background:"#fff",
+                                  border:"1px solid #fde68a",
+                                  borderLeft:`3px solid ${anomalyBorder(a)}`,
+                                  borderRadius:6,
+                                }}>
+                                  <div style={{ fontWeight:700, color:"#374151" }}>
+                                    {a.name}<span style={{ color:"#6b7280", fontWeight:400 }}>({a.attr})</span>
+                                    <span style={{ marginLeft:8, color:"#6b7280", fontWeight:400 }}>上月 D:E:N = {a.pc.D}:{a.pc.E}:{a.pc.N}</span>
+                                  </div>
+                                  {shortIssues.length > 0 && (
+                                    <ul style={{ margin:"4px 0 0 18px", padding:0 }}>
+                                      {shortIssues.map((it, k) => (
+                                        <li key={k} style={{ color: sevColor(it.sev) }}>{it.text}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  {longIssues.map((it, k) => (
+                                    <details key={`lg${k}`} style={{ marginTop:4, marginLeft:18 }}>
+                                      <summary style={{ cursor:"pointer", color: sevColor(it.sev), fontSize:12, listStyle:"none" }}>
+                                        {it.sev === "fallback" ? "跨 attr→C1 智慧補償" : it.sev === "heavy" ? "補不完→H14 重罰" : "需極端補償"} <span style={{ color:"#6b7280", fontSize:11 }}>(查看詳情 →)</span>
+                                      </summary>
+                                      <div style={{ marginTop:4, padding:"6px 8px", background:"#fafafa", borderRadius:4, color: sevColor(it.sev), fontSize:11.5 }}>
+                                        {it.text}
+                                      </div>
+                                    </details>
+                                  ))}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {dualCap > 0 && (heavyCount > 0 || overCount > 0) && (
+                            <div style={{ marginTop:8, fontSize:11.5, color:"#78350f", lineHeight:1.6 }}>
+                              💡 H14 是「軟目標」,超出只是加罰不會 INFEASIBLE。若不想被罰太重,可到「進階調參 → 硬規則參數」放寬 <b>RATIO_CAP_DAYS_DUAL</b>(如 5-7)、降低 <b>H14_SOFT_PENALTY</b>(如 500),或直接設 DUAL=0 關閉 H14
+                            </div>
+                          )}
+                        </div>
+                      </details>
                     );
                   })()}
 
-                  {/* ── 人力試算 */}
+                  {/* ── 人力試算 B 版:3 big metric + 查看拆解 */}
                   {(() => {
                     const n = dCycle.period_days;
-                    // 新人不佔臨床人力名額（H15）；人力試算只算非新人
                     const clinicalNurses = schedulableNurses.filter(u => !u.is_trainee);
                     const traineeCount = schedulableNurses.filter(u => u.is_trainee).length;
-                    // 離職者:從全職/半職扣除,獨立計算
                     const dActiveTerminated = clinicalNurses.filter(u => effDaysInCycle(u.terminated_at) > 0);
                     const _termUids = new Set(dActiveTerminated.map(u => u.uid));
                     const nonTermClin = clinicalNurses.filter(u => !_termUids.has(u.uid));
                     const fullNurses  = nonTermClin.filter(u => !u.halftime).length;
                     const halfNurses  = nonTermClin.filter(u =>  u.halftime).length;
-                    // 離職者範圍 min/max
                     let termMin = 0, termMax = 0;
                     const termRows = dActiveTerminated.map(u => {
                       const eff = effDaysInCycle(u.terminated_at);
@@ -4817,8 +4840,6 @@ export default function AdminPage() {
                       termMax += lk.workMax;
                       return { u, eff, lk };
                     });
-                    // 非臨床/請假類已填班別統計：D/E/N/OFF/半 以外全部計入（未來新增班別自動涵蓋）
-                    // 排除新人（與整段人力試算一致，新人不計入臨床人力名額）
                     const _baseShifts = ["D", "E", "N", "OFF", "半"];
                     const _schedulableUids = new Set(schedulableNurses.filter(u => !u.is_trainee).map(u => u.uid));
                     const specialShiftCount = schedule.filter(r =>
@@ -4826,160 +4847,153 @@ export default function AdminPage() {
                       !_baseShifts.includes(r.shift) && _schedulableUids.has(r.nurse_uid)
                     ).length;
                     const defaultDaily = dRules.daily_d + dRules.daily_e + dRules.daily_n;
-                    // 特殊日期 map
                     const sdMap: Record<string, { d:number; e:number; n:number }> = {};
                     for (const sd of dRules.special_dates) {
                       if (sd.date) sdMap[sd.date] = sd;
                     }
-                    // 逐日加總實際需求（正確公式）
                     const totalRequired = dCycleDays.reduce((acc, d) => {
                       const ov = sdMap[d];
                       return acc + (ov ? ov.d + ov.e + ov.n : defaultDaily);
                     }, 0);
-                    const specialCount  = dCycleDays.filter(d => !!sdMap[d]).length;
-                    // 各護理師可提供的上班天數(含離職者範圍)
+                    const specialCount = dCycleDays.filter(d => !!sdMap[d]).length;
                     const baseAvail = fullNurses * (n - dFullOff) + halfNurses * dPartWork;
                     const totalAvailableMin = baseAvail + termMin;
                     const totalAvailableMax = baseAvail + termMax;
-                    // 多餘人力(範圍)
                     const surplusMin = totalAvailableMin - totalRequired;
                     const surplusMax = totalAvailableMax - totalRequired;
-                    const surplus = surplusMin;   // 顏色判斷:用最少(保守)
-                    const color =
-                      surplus < 0  ? { bg:"#fef2f2", border:"#fecaca", text:"#dc2626", badge:"#ef4444" } :
-                      surplus === 0 ? { bg:"#f0fdf4", border:"#86efac", text:"#15803d", badge:"#22c55e" } :
-                                     { bg:"#fffbeb", border:"#fde68a", text:"#92400e", badge:"#f59e0b" };
+                    const surplus = surplusMin;
+                    const supplyStr = totalAvailableMin === totalAvailableMax
+                      ? `${totalAvailableMin}` : `${totalAvailableMin}~${totalAvailableMax}`;
+                    const surplusStr = surplusMin === surplusMax
+                      ? (surplusMin >= 0 ? `+${surplusMin}` : `${surplusMin}`)
+                      : `${surplusMin >= 0 ? "+" : ""}${surplusMin}~${surplusMax >= 0 ? "+" : ""}${surplusMax}`;
+                    const card = surplus < 0
+                      ? { border:"#fecaca", bg:"#fef2f2", fg:"#dc2626" }
+                      : surplus === 0
+                      ? { border:"#86efac", bg:"#f0fdf4", fg:"#15803d" }
+                      : { border:"#86efac", bg:"#f0fdf4", fg:"#15803d" };
+                    const specialDatesInCycle = dRules.special_dates.filter(sd => sd.date && dCycleDays.includes(sd.date));
                     return (
-                      <div style={{ background:color.bg, border:`1px solid ${color.border}`, borderRadius:10, padding:"14px 16px", fontSize:13 }}>
-                        <div style={{ fontWeight:700, color:color.text, marginBottom:10, fontSize:14, display:"flex", alignItems:"center", gap:8 }}>
-                          人力試算
+                      <div style={{ background:"#f8fafc", border:"1px solid #e5e7eb", borderRadius:10, padding:14 }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12, fontSize:14, fontWeight:600, color:"#111827" }}>
+                          🧮 人力試算
                           {dActiveTerminated.length > 0 && (
-                            <span style={{ fontSize:11, color:"#92400e", background:"#fef3c7", padding:"2px 8px", borderRadius:10, fontWeight:600 }}>
+                            <span style={{ fontSize:11, color:"#92400e", background:"#fef3c7", padding:"2px 8px", borderRadius:999, fontWeight:600 }}>
                               含 {dActiveTerminated.length} 位離職
                             </span>
                           )}
                         </div>
-                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"6px 20px", fontSize:12, color:"#374151", marginBottom:10 }}>
-                          <div>週期天數：<b>{n} 天</b></div>
-                          <div>預設每日需求：<b>D{dRules.daily_d}＋E{dRules.daily_e}＋N{dRules.daily_n}＝{defaultDaily} 人</b></div>
-                          <div>全職 {fullNurses} 人 × 可上 {n - dFullOff} 天 ＝ {fullNurses * (n - dFullOff)}</div>
-                          <div>需求總人力：<b>{totalRequired}</b>
-                            {specialCount > 0 && <span style={{ color:"#6b7280", fontSize:11 }}>（含 {specialCount} 個特殊日）</span>}
-                          </div>
-                          <div>半職 {halfNurses} 人 × 可上 {dPartWork} 天 ＝ {halfNurses * dPartWork}</div>
-                          <div>可提供總人力：<b>{totalAvailableMin === totalAvailableMax ? totalAvailableMin : `${totalAvailableMin}~${totalAvailableMax}`}</b></div>
-                          {traineeCount > 0 && (
-                            <div style={{ gridColumn:"1 / -1", fontSize:11, color:"#6b7280" }}>
-                              另有 <b>{traineeCount}</b> 位新人參與排班（照規則排、跟隨導師）但不計入臨床人力
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:10 }}>
+                          <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>可提供人力</div>
+                            <div style={{ fontSize:22, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
+                              {supplyStr}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
                             </div>
-                          )}
+                          </div>
+                          <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>需求總人力</div>
+                            <div style={{ fontSize:22, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
+                              {totalRequired}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
+                            </div>
+                          </div>
+                          <div style={{ background:card.bg, border:`2px solid ${card.border}`, borderRadius:10, padding:"12px 14px" }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>多餘人力</div>
+                            <div style={{ fontSize:22, fontWeight:600, color:card.fg, lineHeight:1.1 }}>
+                              {surplusStr}
+                            </div>
+                          </div>
                         </div>
-                        {/* 離職者細節 */}
-                        {termRows.length > 0 && (
-                          <div style={{ background:"#eff6ff", border:"1px solid #bfdbfe", borderRadius:6, padding:"8px 10px", marginBottom:8, fontSize:12, color:"#1e3a8a" }}>
-                            <div style={{ fontWeight:700, color:"#1e40af", marginBottom:4 }}>🚪 離職者試算</div>
+                        <details style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:8 }}>
+                          <summary style={{ listStyle:"none", cursor:"pointer", padding:"8px 12px", fontSize:12, color:"#6b7280", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+                            <span>📋 查看拆解明細</span>
+                            <span style={{ color:"#9ca3af" }}>⌄</span>
+                          </summary>
+                          <div style={{ fontSize:12 }}>
+                            <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
+                              可提供人力({supplyStr})
+                            </div>
+                            <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                              <span>全職 {fullNurses} 人 × 可上 {n - dFullOff} 天</span>
+                              <b style={{ color:"#111827", fontWeight:500 }}>= {fullNurses * (n - dFullOff)}</b>
+                            </div>
+                            <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                              <span>半職 {halfNurses} 人 × 可上 {dPartWork} 天</span>
+                              <b style={{ color:"#111827", fontWeight:500 }}>= {halfNurses * dPartWork}</b>
+                            </div>
                             {termRows.map(({ u, eff, lk }) => (
-                              <div key={u.uid} style={{ paddingLeft:8 }}>
-                                <b>{u.name}</b> {u.terminated_at} 離職(上班週期 {eff} 天)→ 預估可提供
-                                <b style={{ marginLeft:4 }}>{lk.workMin === lk.workMax ? `${lk.workMin}` : `${lk.workMin}~${lk.workMax}`} 天</b>
+                              <div key={u.uid} style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#1e40af", borderTop:"1px solid #f3f4f6" }}>
+                                <span>🚪 {u.name} ({u.terminated_at} 離職,上班週期 {eff} 天)</span>
+                                <b style={{ color:"#1e3a8a", fontWeight:500 }}>{lk.workMin === lk.workMax ? `${lk.workMin}` : `${lk.workMin}~${lk.workMax}`} 天</b>
                               </div>
                             ))}
-                          </div>
-                        )}
-                        <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:8 }}>
-                          <div style={{ fontSize:13, color:color.text, fontWeight:600 }}>
-                            多餘人力 ＝ {totalAvailableMin === totalAvailableMax ? totalAvailableMin : `${totalAvailableMin}~${totalAvailableMax}`} － {totalRequired} ＝
-                          </div>
-                          <div style={{
-                            background: color.badge, color:"#fff",
-                            borderRadius:6, padding:"2px 12px", fontSize:16, fontWeight:800,
-                          }}>
-                            {surplusMin === surplusMax
-                              ? (surplusMin >= 0 ? `+${surplusMin}` : surplusMin)
-                              : `${surplusMin >= 0 ? "+" : ""}${surplusMin}~${surplusMax >= 0 ? "+" : ""}${surplusMax}`}
-                          </div>
-                        </div>
-                        {/* 非臨床/請假類已填班別統計（僅顯示，不影響多餘人力計算） */}
-                        <div style={{ background:"rgba(0,0,0,0.04)", borderRadius:6, padding:"6px 10px", marginBottom:8, fontSize:12, color:"#374151" }}>
-                          非臨床／請假類已填班別（D／E／N／OFF／半 以外，如 會／公／書／V／病／延休／調移…）：<b>{specialShiftCount} 格</b>
-                        </div>
-                        {/* 特殊日期明細 */}
-                        {dRules.special_dates.filter(sd => sd.date && dCycleDays.includes(sd.date)).length > 0 && (
-                          <div style={{ background:"rgba(0,0,0,0.04)", borderRadius:6, padding:"6px 10px", marginBottom:8, fontSize:11, color:"#374151" }}>
-                            <b>特殊日期覆蓋：</b>
-                            {dRules.special_dates.filter(sd => sd.date && dCycleDays.includes(sd.date)).map(sd => (
-                              <span key={sd.date} style={{ marginLeft:8 }}>
-                                {sd.date}（D{sd.d}E{sd.e}N{sd.n}）
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {/* 多餘 OFF 分配名單(確認本期已填入誰) */}
-                        {extraOffThisCycle.length > 0 && (
-                          <div style={{ background:"#eff6ff", border:"1px solid #bfdbfe", borderRadius:6, padding:"6px 10px", marginBottom:8, fontSize:11, color:"#1e3a8a" }}>
-                            <b style={{ color:"#1e40af" }}>🎁 多餘 OFF 分配(本期):</b>
-                            {extraOffThisCycle.map(uid => {
-                              const u = nurseUsers.find(x => x.uid === uid);
-                              const label = u ? `${u.name || uid}${u.halftime ? "(半)" : ""}` : uid;
-                              return (
-                                <span key={uid} style={{ display:"inline-block", marginLeft:6, padding:"1px 8px", background:"#dbeafe", color:"#1e40af", borderRadius:10, fontWeight:600 }}>
-                                  {label}
+                            {traineeCount > 0 && (
+                              <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                                <span>新人(不計臨床人力)</span>
+                                <b style={{ color:"#111827", fontWeight:500 }}>{traineeCount} 位</b>
+                              </div>
+                            )}
+                            <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
+                              需求總人力({totalRequired})
+                            </div>
+                            <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                              <span>預設 D{dRules.daily_d}+E{dRules.daily_e}+N{dRules.daily_n} = {defaultDaily} 人 × {n} 天</span>
+                              <b style={{ color:"#111827", fontWeight:500 }}>= {defaultDaily * n}</b>
+                            </div>
+                            {specialCount > 0 && (
+                              <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                                <span>特殊日期覆蓋 ({specialDatesInCycle.map(sd => sd.date).join("、")})</span>
+                                <b style={{ color:"#111827", fontWeight:500 }}>{totalRequired - defaultDaily * n >= 0 ? "+" : ""}{totalRequired - defaultDaily * n}</b>
+                              </div>
+                            )}
+                            <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
+                              其他
+                            </div>
+                            <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                              <span>非臨床/請假類已填(會/公/書/V/病…)</span>
+                              <b style={{ color:"#111827", fontWeight:500 }}>{specialShiftCount} 格</b>
+                            </div>
+                            {extraOffThisCycle.length > 0 && (
+                              <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#1e40af", borderTop:"1px solid #f3f4f6", flexWrap:"wrap", gap:6 }}>
+                                <span>🎁 多餘 OFF 分配(本期)</span>
+                                <span style={{ color:"#1e3a8a", fontWeight:500 }}>
+                                  {extraOffThisCycle.map(uid => {
+                                    const u = nurseUsers.find(x => x.uid === uid);
+                                    return u ? `${u.name}${u.halftime ? "(半)" : ""}` : uid;
+                                  }).join("、")}
                                 </span>
-                              );
-                            })}
-                            <span style={{ marginLeft:8, color:"#6b7280", fontWeight:500 }}>
-                              共 {extraOffThisCycle.length} 人,人力過剩時優先分配 OFF
-                            </span>
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </details>
                         {surplus < 0 && (
                           <div style={{ marginTop:8, fontSize:12, color:"#dc2626", fontWeight:600 }}>
-                            ⚠ 人力不足 {Math.abs(surplus)} 格，CP-SAT 可能無法生成班表。建議增加護理師人數或減少每日需求。
-                          </div>
-                        )}
-                        {surplus > 0 && (
-                          <div style={{ marginTop:8, fontSize:12, color:"#92400e" }}>
-                            多出 {surplus} 格彈性空間，系統會自動分配為 OFF（優先補足護理師應休天數）。
-                          </div>
-                        )}
-                        {surplus === 0 && (
-                          <div style={{ marginTop:8, fontSize:12, color:"#15803d" }}>
-                            人力剛好，系統無需補休。
+                            ⚠ 人力不足 {Math.abs(surplus)} 格,CP-SAT 可能無法生成班表。建議增加護理師人數或減少每日需求。
                           </div>
                         )}
                       </div>
                     );
                   })()}
 
-                  {/* ── 三個版本差異說明 */}
+                  {/* ── 三個版本差異說明:chip + 折疊 */}
                   <div className="setting-section" style={{ background:"#f8fafc" }}>
                     <div className="setting-title">🎯 三個版本差異</div>
-                    <div style={{ display:"flex", flexDirection:"column", gap:12, fontSize:13, color:"#374151", lineHeight:1.7 }}>
-                      <div>
-                        <span style={{ display:"inline-block", padding:"2px 10px", background:"#dbeafe", color:"#1d4ed8", borderRadius:999, fontWeight:800, fontSize:12, marginRight:6 }}>分數最高版</span>
-                        <b style={{ color:"#6b7280", fontSize:12, fontWeight:500 }}>balanced · 預設 · 綜合平衡</b>
-                        <div style={{ fontSize:12, color:"#6b7280", marginTop:3 }}>
-                          全部懲罰值用<b>原倍率</b>：換班 1500、比例 900、孤立 750、固定班 500…
-                          總懲罰分數在三版中通常最低。適合大多數情況、想要各面向兼顧。
-                        </div>
-                      </div>
-                      <div>
-                        <span style={{ display:"inline-block", padding:"2px 10px", background:"#dcfce7", color:"#15803d", borderRadius:999, fontWeight:800, fontSize:12, marginRight:6 }}>順班優先版</span>
-                        <b style={{ color:"#6b7280", fontSize:12, fontWeight:500 }}>smooth · 少換班</b>
-                        <div style={{ fontSize:12, color:"#6b7280", marginTop:3 }}>
-                          <b>換班懲罰 ×2</b>(3000 / 1000)。求解器更用力壓「多餘換班」與「沒休就換」次數,
-                          班表更整齊、每人的班種切換較少。代價:比例可能更偏、孤立日略多。
-                        </div>
-                      </div>
-                      <div>
-                        <span style={{ display:"inline-block", padding:"2px 10px", background:"#f3e8ff", color:"#6b21a8", borderRadius:999, fontWeight:800, fontSize:12, marginRight:6 }}>公平優先版</span>
-                        <b style={{ color:"#6b7280", fontSize:12, fontWeight:500 }}>fair · 比例貼近理想</b>
-                        <div style={{ fontSize:12, color:"#6b7280", marginTop:3 }}>
-                          <b>比例/公平懲罰 ×2</b>(1800 / 800),各護理師的 D/E/N 天數更貼近設定比例。
-                          <b>固定班強制 0 偏離</b>(固定 D 只排 D,不受「允許固定班偏離」影響)。
-                          代價:人力吃緊時可能生成失敗(fair 這版無解,不影響其他兩版)。
-                        </div>
-                      </div>
+                    <div style={{ display:"flex", flexDirection:"column", gap:6, fontSize:12 }}>
+                      {[
+                        { chip:"分數最高版", bg:"#dbeafe", fg:"#1d4ed8", summary:"預設 · 綜合平衡", detail:(<>全部懲罰值用<b>原倍率</b>(換班 1500、比例 900、孤立 750、固定班 500…),總懲罰分數通常最低。<b>適合大多數情況</b>。</>) },
+                        { chip:"順班優先版", bg:"#dcfce7", fg:"#15803d", summary:"少換班 · 班表整齊", detail:(<><b>換班懲罰 ×2</b>(3000 / 1000),壓低多餘換班與沒休就換次數。代價:比例可能更偏、孤立日略多。</>) },
+                        { chip:"公平優先版", bg:"#f3e8ff", fg:"#6b21a8", summary:"比例貼近理想", detail:(<><b>比例/公平懲罰 ×2</b>(1800 / 800),各護理師 D/E/N 天數更貼近設定比例。<b>固定班強制 0 偏離</b>。代價:人力吃緊時 fair 這版可能無解(不影響其他兩版)。</>) },
+                      ].map((v, i) => (
+                        <details key={i} style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:8 }}>
+                          <summary style={{ listStyle:"none", cursor:"pointer", padding:"8px 12px", display:"flex", alignItems:"center", gap:8 }}>
+                            <span style={{ display:"inline-block", padding:"2px 10px", background:v.bg, color:v.fg, borderRadius:999, fontWeight:700, fontSize:12 }}>{v.chip}</span>
+                            <span style={{ color:"#6b7280", fontSize:12 }}>{v.summary}</span>
+                            <span style={{ marginLeft:"auto", color:"#9ca3af", fontSize:11 }}>⌄</span>
+                          </summary>
+                          <div style={{ padding:"0 12px 10px", fontSize:12, color:"#6b7280", lineHeight:1.6 }}>
+                            {v.detail}
+                          </div>
+                        </details>
+                      ))}
                     </div>
                   </div>
 

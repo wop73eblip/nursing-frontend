@@ -665,12 +665,16 @@ export default function AdminPage() {
   // ─── 離職者對照表 helper ───────────────────────────────────
   // eff_days → { min_OFF, max_OFF, workMin, workMax }
   // 完整在職週:強制 2 OFF(1 例 1 休);partial 6:強制 1 OFF(例假不可省)
-  function termLookup(effDays: number) {
+  // holidayInService:在職期間遇到的國定假日天數,每天 +1 OFF 配額(跟 backend 一致)
+  function termLookup(effDays: number, holidayInService: number = 0) {
     if (effDays <= 0) return { minOff: 0, maxOff: 0, workMin: 0, workMax: 0 };
     const fullWeeks = Math.floor(effDays / 7);
     const partial = effDays % 7;
-    const minOff = fullWeeks * 2 + (partial === 6 ? 1 : 0);
-    const maxOff = fullWeeks * 2 + Math.min(partial, 2);
+    const base = fullWeeks * 2 + (partial === 6 ? 1 : 0);
+    // backend:partial 1~5 slack=2、partial=6 slack=1、partial=0 slack=0
+    const partialSlack = (partial > 0 && partial !== 6) ? 2 : (partial === 6 ? 1 : 0);
+    const minOff = base + holidayInService;
+    const maxOff = base + partialSlack + holidayInService;
     return {
       minOff, maxOff,
       workMin: effDays - maxOff,
@@ -688,6 +692,17 @@ export default function AdminPage() {
     if (term >= end) return 0;    // 整個週期都在職
     const diffMs = term.getTime() - start.getTime();
     return Math.floor(diffMs / 86400000) + 1;
+  }
+
+  // 計算該離職者在職期間(cycle.start_date ~ terminated_at)遇到的國定假日天數
+  function holidaysInService(terminatedAt: string | null | undefined): number {
+    if (!terminatedAt || !cycle.start_date) return 0;
+    const term = new Date(terminatedAt + "T00:00:00");
+    const start = new Date(cycle.start_date + "T00:00:00");
+    return (cycle.holiday_dates || []).filter(h => {
+      const hd = new Date(h + "T00:00:00");
+      return hd >= start && hd <= term;
+    }).length;
   }
 
   // 本週期有效離職者(排除「上週期以前已離職」與「下週期才離職」)
@@ -4835,10 +4850,11 @@ export default function AdminPage() {
                     let termMin = 0, termMax = 0;
                     const termRows = dActiveTerminated.map(u => {
                       const eff = effDaysInCycle(u.terminated_at);
-                      const lk = termLookup(eff);
+                      const hInSvc = holidaysInService(u.terminated_at);
+                      const lk = termLookup(eff, hInSvc);
                       termMin += lk.workMin;
                       termMax += lk.workMax;
-                      return { u, eff, lk };
+                      return { u, eff, lk, hInSvc };
                     });
                     const _baseShifts = ["D", "E", "N", "OFF", "半"];
                     const _schedulableUids = new Set(schedulableNurses.filter(u => !u.is_trainee).map(u => u.uid));
@@ -4926,9 +4942,9 @@ export default function AdminPage() {
                               <span>半職 {halfNurses} 人 × 可上 {dPartWork} 天</span>
                               <b style={{ color:"#111827", fontWeight:500 }}>= {halfNurses * dPartWork}</b>
                             </div>
-                            {termRows.map(({ u, eff, lk }) => (
+                            {termRows.map(({ u, eff, lk, hInSvc }) => (
                               <div key={u.uid} style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#1e40af", borderTop:"1px solid #f3f4f6" }}>
-                                <span>🚪 {u.name} ({u.terminated_at} 離職,上班週期 {eff} 天)</span>
+                                <span>🚪 {u.name} ({u.terminated_at} 離職,在職 {eff} 天{hInSvc > 0 ? `,含 ${hInSvc} 國定假日` : ""})</span>
                                 <b style={{ color:"#1e3a8a", fontWeight:500 }}>{lk.workMin === lk.workMax ? `${lk.workMin}` : `${lk.workMin}~${lk.workMax}`} 天</b>
                               </div>
                             ))}

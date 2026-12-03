@@ -4595,7 +4595,7 @@ export default function AdminPage() {
                       },
                     ];
                     return (
-                      <div style={{ display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:8 }}>
+                      <div style={{ display:"grid", gridTemplateColumns:"1.6fr 1fr 1fr 1fr", gap:8 }}>
                         {cards.map((c, i) => (
                           <div key={i} style={{
                             background: c.ok ? "#fff" : "#fef2f2",
@@ -4883,23 +4883,29 @@ export default function AdminPage() {
                             </span>
                           )}
                         </div>
-                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:10 }}>
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:8, marginBottom:10 }}>
                           <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
                             <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>可提供人力</div>
-                            <div style={{ fontSize:22, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
-                              {supplyStr}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
+                            <div style={{ fontSize:20, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
+                              {supplyStr}<span style={{ fontSize:12, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
                             </div>
                           </div>
                           <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
                             <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>需求總人力</div>
-                            <div style={{ fontSize:22, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
-                              {totalRequired}<span style={{ fontSize:13, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
+                            <div style={{ fontSize:20, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
+                              {totalRequired}<span style={{ fontSize:12, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 天</span>
                             </div>
                           </div>
                           <div style={{ background:card.bg, border:`2px solid ${card.border}`, borderRadius:10, padding:"12px 14px" }}>
                             <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>多餘人力</div>
-                            <div style={{ fontSize:22, fontWeight:600, color:card.fg, lineHeight:1.1 }}>
+                            <div style={{ fontSize:20, fontWeight:600, color:card.fg, lineHeight:1.1 }}>
                               {surplusStr}
+                            </div>
+                          </div>
+                          <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
+                            <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>額外上班及休假</div>
+                            <div style={{ fontSize:20, fontWeight:600, color:"#111827", lineHeight:1.1 }}>
+                              {specialShiftCount}<span style={{ fontSize:12, color:"#6b7280", fontWeight:400, marginLeft:2 }}> 格</span>
                             </div>
                           </div>
                         </div>
@@ -4945,13 +4951,11 @@ export default function AdminPage() {
                                 <b style={{ color:"#111827", fontWeight:500 }}>{totalRequired - defaultDaily * n >= 0 ? "+" : ""}{totalRequired - defaultDaily * n}</b>
                               </div>
                             )}
-                            <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
-                              其他
-                            </div>
-                            <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
-                              <span>非臨床/請假類已填(會/公/書/V/病…)</span>
-                              <b style={{ color:"#111827", fontWeight:500 }}>{specialShiftCount} 格</b>
-                            </div>
+                            {extraOffThisCycle.length > 0 && (
+                              <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
+                                其他
+                              </div>
+                            )}
                             {extraOffThisCycle.length > 0 && (
                               <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#1e40af", borderTop:"1px solid #f3f4f6", flexWrap:"wrap", gap:6 }}>
                                 <span>🎁 多餘 OFF 分配(本期)</span>

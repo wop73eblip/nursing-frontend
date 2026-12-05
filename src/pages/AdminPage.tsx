@@ -526,6 +526,8 @@ export default function AdminPage() {
   const [holidayDateInput, setHolidayDateInput] = useState<string>("");
   // 進階調參:懲罰值 & 求解器參數（後台 UI 可調,存 rules.penalties;優先序 DB > env > 硬編 default）
   const [penaltyForm, setPenaltyForm] = useState<Record<string, number>>({});
+  // 進階調參 tip 展開狀態(手機沒有 hover,改用點 ℹ 開合);記錄哪些 key 展開
+  const [tipOpen, setTipOpen] = useState<Set<string>>(new Set());
   // 一鍵生成的取消機制：abortRef 中止當下正在跑的 axios,cancelRef flag 讓迴圈到下個 profile 前就 break
   const genAbortRef = useRef<AbortController | null>(null);
   const genCanceledRef = useRef(false);
@@ -3631,9 +3633,20 @@ export default function AdminPage() {
                                   const v = penaltyForm[m.key];
                                   return (
                                     <Fragment key={m.key}>
-                                      <label title={m.tip} style={{ color:"#374151", cursor:"help" }}>
-                                        {m.label}
-                                        <span style={{ fontSize:10, color:"#94a3b8", marginLeft:4 }}>({m.key})</span>
+                                      <label title={m.tip} style={{ color:"#374151", display:"flex", alignItems:"center", gap:4, flexWrap:"wrap" }}>
+                                        <span>{m.label}</span>
+                                        <span style={{ fontSize:10, color:"#94a3b8" }}>({m.key})</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setTipOpen(p => {
+                                            const n = new Set(p);
+                                            if (n.has(m.key)) n.delete(m.key); else n.add(m.key);
+                                            return n;
+                                          })}
+                                          title={m.tip}
+                                          aria-label="說明"
+                                          style={{ background:"transparent", border:"1px solid #c7d2fe", cursor:"pointer", padding:"0 6px", color:"#4f46e5", fontSize:11, lineHeight:"16px", borderRadius:999, marginLeft:2 }}
+                                        >ℹ 說明</button>
                                       </label>
                                       <input
                                         type="number"
@@ -3660,6 +3673,11 @@ export default function AdminPage() {
                                         onClick={() => setPenaltyForm(p => { const { [m.key]:_, ...rest } = p; return rest; })}
                                         title="清除此欄位使用預設值"
                                       >重置</button>
+                                      {tipOpen.has(m.key) && (
+                                        <div style={{ gridColumn:"1 / -1", fontSize:12, color:"#334155", background:"#eff6ff", border:"1px solid #bfdbfe", padding:"8px 12px", borderRadius:6, lineHeight:1.6, marginBottom:4 }}>
+                                          {m.tip}
+                                        </div>
+                                      )}
                                     </Fragment>
                                   );
                                 })}

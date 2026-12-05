@@ -3694,11 +3694,11 @@ export default function AdminPage() {
 
                   <button
                     className="btn btn-primary"
-                    style={{ alignSelf:"flex-start", opacity: savingRules === "penalties" ? 0.6 : 1 }}
+                    style={{ alignSelf:"flex-start", opacity: savingRules === "all" ? 0.6 : 1 }}
                     disabled={savingRules !== null}
-                    onClick={() => saveSchedulingRules("penalties")}
+                    onClick={() => saveSchedulingRules("all")}
                   >
-                    {savingRules === "penalties" ? "儲存中…" : "儲存排班規則"}
+                    {savingRules === "all" ? "儲存中…" : "儲存排班規則"}
                   </button>
                 </div>
               </div>

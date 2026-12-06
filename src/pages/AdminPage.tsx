@@ -5229,19 +5229,19 @@ export default function AdminPage() {
                                   const obj = v.metrics?.objective_value ?? null;
                                   const status = v.metrics?.solver_status ?? "";
                                   const rescued = v.metrics?.rescued ?? false;
-                                  // 嚴重度由輕到重:OPTIMAL → FEASIBLE → UNKNOWN → rescued → INFEASIBLE
+                                  // 嚴重度由輕到重:A OPTIMAL → B FEASIBLE → C rescued → D UNKNOWN → E INFEASIBLE
                                   // 色彩哲學:Pill 圓角 + 淡底 + 深字,柔和不刺眼
                                   let badge: { label: string; tip: string; bg: string; fg: string };
                                   if (status === "OPTIMAL" && !rescued) {
-                                    badge = { label: "OPTIMAL:最佳解", tip: "已證明無更優解", bg: "#e1f5ee", fg: "#04342c" };
+                                    badge = { label: "A(OPTIMAL:最佳解)", tip: "已證明無更優解", bg: "#e1f5ee", fg: "#04342c" };
                                   } else if (status === "FEASIBLE" && !rescued) {
-                                    badge = { label: "FEASIBLE:可行解", tip: "找到解但未證明是最佳(solver 逾時中止)", bg: "#eaf3de", fg: "#173404" };
-                                  } else if (status === "UNKNOWN" && !rescued) {
-                                    badge = { label: "UNKNOWN:逾時未解", tip: "時限內未找到任何解", bg: "#faeeda", fg: "#412402" };
+                                    badge = { label: "B(FEASIBLE:可行解)", tip: "找到解但未證明是最佳(solver 逾時中止)", bg: "#eaf3de", fg: "#173404" };
                                   } else if (rescued) {
-                                    badge = { label: "rescued=true:救援解", tip: "主 solver 逾時或無解,改用只滿足硬規則的備援班表(未最佳化)", bg: "#fbeaf0", fg: "#4b1528" };
+                                    badge = { label: "C(rescued=true:救援解)", tip: "主 solver 逾時或無解,改用只滿足硬規則的備援班表(未最佳化)", bg: "#faeeda", fg: "#412402" };
+                                  } else if (status === "UNKNOWN") {
+                                    badge = { label: "D(UNKNOWN:逾時未解)", tip: "時限內未找到任何解", bg: "#fbeaf0", fg: "#4b1528" };
                                   } else if (status === "INFEASIBLE") {
-                                    badge = { label: "INFEASIBLE:無解", tip: "規則互相衝突,邏輯上排不出來", bg: "#fcebeb", fg: "#501313" };
+                                    badge = { label: "E(INFEASIBLE:無解)", tip: "規則互相衝突,邏輯上排不出來", bg: "#fcebeb", fg: "#501313" };
                                   } else {
                                     badge = { label: status || "未知", tip: "", bg: "#f1efe8", fg: "#2c2c2a" };
                                   }

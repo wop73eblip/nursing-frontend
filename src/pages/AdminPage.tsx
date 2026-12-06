@@ -556,6 +556,16 @@ export default function AdminPage() {
   const [lastGenSchedules, setLastGenSchedules] = useState<Partial<Record<GenProfileKey, Record<string, Record<string, string>>>>>({});
   // 隨機探索 checkbox(session-only,不持久化,refresh 後自動取消)
   const [randomExplore, setRandomExplore] = useState<Partial<Record<GenProfileKey, boolean>>>({});
+  // 兩階段排班 checkbox(localStorage 持久化):勾選後 /schedule/generate?two_phase=1,
+  // 後端先用 stop-after-first-solution 找可行解 → 當 hint 餵主 solver 優化
+  // 適合硬約束多卡 UNKNOWN 場景;Phase1 失敗自動退回原流程
+  const [twoPhaseMode, setTwoPhaseMode] = useState<boolean>(() => {
+    try { return localStorage.getItem("twoPhaseMode_v1") === "1"; } catch { return false; }
+  });
+  function persistTwoPhase(v: boolean) {
+    try { localStorage.setItem("twoPhaseMode_v1", v ? "1" : "0"); } catch {}
+    setTwoPhaseMode(v);
+  }
   // 每個 profile 上次成功的 seed(localStorage 快取,下次自動用)
   const [bestSeedByProfile, setBestSeedByProfile] = useState<Partial<Record<GenProfileKey, number>>>(() => {
     try { return JSON.parse(localStorage.getItem("bestSeedByProfile_v1") || "{}"); } catch { return {}; }
@@ -4435,6 +4445,7 @@ export default function AdminPage() {
                   profile: p.key,
                   ...(cachedSeed ? { seed: String(cachedSeed) } : {}),
                   ...(rs ? { random_search: "1" } : {}),
+                  ...(twoPhaseMode ? { two_phase: "1" } : {}),
                 });
                 const { data } = await api.post(
                   `/schedule/generate?${params.toString()}`,
@@ -5132,7 +5143,7 @@ export default function AdminPage() {
                       </div>
                     </div>
                   ) : (
-                    <div style={{ display:"flex", gap:10, alignSelf:"flex-start", flexWrap:"wrap" }}>
+                    <div style={{ display:"flex", gap:10, alignSelf:"flex-start", flexWrap:"wrap", alignItems:"center" }}>
                       <button
                         className="btn btn-primary"
                         disabled={!dCycleIsSet}
@@ -5146,6 +5157,14 @@ export default function AdminPage() {
                         title="掃描預班/已確認班別,找出反向班、屬性衝突、連續上班超限、每週 OFF 不足等問題">
                         🔍 健檢
                       </button>
+                      <label
+                        title="分兩步解:先找任意可行解(40s),再以此為暖啟動優化。適合硬約束多卡 UNKNOWN 的場景。Phase1 失敗會自動退回原流程。"
+                        style={{ display:"inline-flex", alignItems:"center", gap:6, fontSize:12, color:"#374151", cursor:"pointer", userSelect:"none", padding:"6px 10px", border:"1px solid #d1d5db", borderRadius:6, background:"#f9fafb" }}>
+                        <input type="checkbox" checked={twoPhaseMode}
+                          onChange={e => persistTwoPhase(e.target.checked)}
+                          style={{ margin:0 }} />
+                        兩階段排班 <span style={{ fontSize:10, color:"#9ca3af" }}>(beta)</span>
+                      </label>
                     </div>
                   )}
 

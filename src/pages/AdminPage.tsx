@@ -1827,13 +1827,13 @@ export default function AdminPage() {
         if (kinds.size > 2) {
           critical.push(`【H4 每週 ≤ 2 種班別】${u.name} ${week[0]}~${week[week.length-1]}:${[...kinds].join("/")}(${kinds.size} 種)`);
         }
-        if (one_in_seven && offCount < 2) {
+        if (!u.halftime && one_in_seven && offCount < 2) {
           const filled = week.filter(d => sch[d]).length;
           if (filled >= 5) {
             warning.push(`【一例一休】${u.name} ${week[0]}~${week[week.length-1]} 僅 ${offCount} 天 OFF(需至少 2)`);
           }
         }
-        if (offCount > weekly_max_off_total) {
+        if (!u.halftime && offCount > weekly_max_off_total) {
           warning.push(`【每週 OFF 超過 ${weekly_max_off_total}】${u.name} ${week[0]}~${week[week.length-1]}:${offCount} 天`);
         }
       }

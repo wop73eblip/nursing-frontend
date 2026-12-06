@@ -3571,7 +3571,7 @@ export default function AdminPage() {
                       { key:"SKILL_SPREAD_PENALTY",   label:"S5 應休縮減公平",   def:400,  min:0, max:20000, cat:"S5 休假公平", tip:"S5:各護理師縮減幅度差距罰(讓縮減平均分攤);配合 R2 應休配額" },
                       { key:"ISOLATED_WORK_PENALTY",  label:"S2 孤立上班日",     def:750,  min:0, max:20000, cat:"S2 孤立日",   tip:"S2:OFF-上班-OFF 只出來上一天罰;與 H18 每人硬上限並存" },
                       { key:"HT_ISOLATED_MULT",       label:"S2 半職孤立日倍率", def:2.5,  min:1, max:10,    step:0.1, cat:"S2 孤立日", tip:"S2:半職的孤立上班日 penalty × 倍率(半職工作天少易被排孤立日)" },
-                      { key:"ISOLATED_MAX_TOTAL",     label:"全院孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"H18 孤立日硬規則", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },
+                      { key:"ISOLATED_MAX_TOTAL",     label:"全體孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"H18 孤立日硬規則", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },
                       { key:"ISO_MAX_PER_NURSE",      label:"H18 全職孤立日硬上限",def:2,   min:-1, max:10,   cat:"H18 孤立日硬規則", tip:"H18:每位全職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 2" },
                       { key:"ISO_MAX_PER_NURSE_HT",   label:"H18 半職孤立日硬上限",def:1,   min:-1, max:10,   cat:"H18 孤立日硬規則", tip:"H18:每位半職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 1" },
                       { key:"WEEKLY_OFF_OVER_PENALTY",label:"S7 週OFF凸性",      def:500,  min:0, max:20000, cat:"S7 週 OFF",   tip:"S7:全職每週 OFF 超過 2 天罰(凸性 3 層)" },

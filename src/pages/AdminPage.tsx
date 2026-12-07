@@ -5767,7 +5767,9 @@ export default function AdminPage() {
                            : (log.nurse_uid ? nurseName : <span style={{ color:"#d1d5db" }}>—</span>)}
                         </td>
                         <td style={{ ...tdC, fontSize:12, color:"#374151" }}>
-                          {logDate || <span style={{ color:"#d1d5db" }}>—</span>}
+                          {log.action === "rule_change" || log.action?.startsWith("user_")
+                            ? <span style={{ color:"#d1d5db" }} title="系統規則變更不綁日期">—</span>
+                            : (logDate || <span style={{ color:"#d1d5db" }}>—</span>)}
                         </td>
                         <td style={{ ...tdC }}>
                           {(() => {

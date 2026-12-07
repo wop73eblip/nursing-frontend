@@ -322,6 +322,11 @@ export default function AdminPage() {
   }, [tab]);
   const [pairModalOpen, setPairModalOpen] = useState(false);
   const [pairDraft, setPairDraft] = useState<ForbiddenPair[]>([]);
+  // Feature #5 日期版王不見王:兩組日期的 OFF 總和 ≤ 兩組相加/2
+  interface ForbiddenDatePair { dates_a: string[]; dates_b: string[]; nurse_uids?: string[]; label?: string; }
+  const [forbiddenDatePairs, setForbiddenDatePairs] = useState<ForbiddenDatePair[]>([]);
+  const [datePairModalOpen, setDatePairModalOpen] = useState(false);
+  const [datePairDraft, setDatePairDraft] = useState<ForbiddenDatePair[]>([]);
   const multiDragRef = useRef<{ active: boolean; started: boolean; removeMode: boolean } | null>(null);
   const lastTouchTsRef = useRef<number>(0);   // touch 結束時間戳,阻止 touch 後再觸發 click 重複 toggle
   const [batchPopup, setBatchPopup] = useState<{ nurseUid: string; nurseName: string; dates: string[] } | null>(null);
@@ -1228,6 +1233,7 @@ export default function AdminPage() {
       if (r.prev_cycle_counts) setPrevCycleCounts(r.prev_cycle_counts);
       if (r.shift_restrictions && Array.isArray(r.shift_restrictions)) setShiftRestrictions(r.shift_restrictions);
       if (r.forbidden_pairs && Array.isArray(r.forbidden_pairs)) setForbiddenPairs(r.forbidden_pairs);
+      if (r.forbidden_date_pairs && Array.isArray(r.forbidden_date_pairs)) setForbiddenDatePairs(r.forbidden_date_pairs);
       if (r.extra_off_this_cycle && Array.isArray(r.extra_off_this_cycle)) setExtraOffThisCycle(r.extra_off_this_cycle);
       if (r.shifts?.work) { setWorkShifts(r.shifts.work); setEditWorkShifts(r.shifts.work); }
       if (r.shifts?.rest) { setRestShifts(r.shifts.rest); setEditRestShifts(r.shifts.rest); }
@@ -1592,11 +1598,12 @@ export default function AdminPage() {
   // ── 規則儲存
   async function saveCycle() {
     try {
-      // 若 cycle 的起或迄日期變了,視為「換週期」,連帶清理 4 項:
+      // 若 cycle 的起或迄日期變了,視為「換週期」,連帶清理 3 項:
       // 1. extra_off_this_cycle(含護理師介面「這個月我想多放假」)
       // 2. special_dates:只保留落在新週期內的
       // 3. shift_restrictions:兩端有一端超出週期就整條移除
-      // 4. max_off_days(週期內應休天數):重設為 0
+      // ❌ 不再強制重設 max_off_days — 用戶在排班規則 tab 設好的值會被這個路徑悄悄清掉,
+      //    是 bug #1「顯示已儲存但沒有改變」的真因。想重設請用戶自己去規則 tab 改。
       const cycleChanged = !!savedCycle && (
         savedCycle.start_date !== cycle.start_date ||
         savedCycle.end_date   !== cycle.end_date
@@ -1616,7 +1623,7 @@ export default function AdminPage() {
         removedSpecial = origSpecial.length - filteredSpecial.length;
         newRestrictions = shiftRestrictions.filter(sr => inCycle(sr.start_date) && inCycle(sr.end_date));
         removedRestrict = shiftRestrictions.length - newRestrictions.length;
-        newScheduling = { ...rulesForm, max_off_days: 0, special_dates: filteredSpecial };
+        newScheduling = { ...rulesForm, special_dates: filteredSpecial };
         payload.scheduling = newScheduling;
         payload.shift_restrictions = newRestrictions;
       }
@@ -1627,7 +1634,7 @@ export default function AdminPage() {
         setRulesForm(newScheduling);
         setShiftRestrictions(newRestrictions);
         setSavedRules(newScheduling);
-        const msgParts = ["本期多休名單已清空", "應休天數重設為 0"];
+        const msgParts = ["本期多休名單已清空"];
         if (removedSpecial > 0) msgParts.push(`移除 ${removedSpecial} 個週期外特殊日期`);
         if (removedRestrict > 0) msgParts.push(`移除 ${removedRestrict} 條週期外班別限制`);
         showToast(`✓ 週期設定已儲存(${msgParts.join('、')})`);
@@ -2490,6 +2497,22 @@ export default function AdminPage() {
                   borderColor:"#fca5a5" }}>
                 ⚔ 王不見王{forbiddenPairs.length > 0 ? `(${forbiddenPairs.length})` : ""}
               </button>
+              <button
+                onClick={() => {
+                  if (!cycleIsSet) { showToast("✗ 請先設定排班週期", false); return; }
+                  const base = forbiddenDatePairs.length > 0
+                    ? forbiddenDatePairs.map(p => ({ ...p }))
+                    : [{ dates_a: [], dates_b: [], nurse_uids: [], label: "" }];
+                  setDatePairDraft(base);
+                  setDatePairModalOpen(true);
+                }}
+                title="日期版王不見王:兩組日期 A/B 的 OFF 總和 ≤ 兩組相加/2(例:12/24+25 vs 12/31+1/1,總 OFF ≤ 2)。全體或指定護理師。"
+                style={{ padding:"4px 10px", borderRadius:6, border:"1px solid", cursor:"pointer", fontSize:12, fontWeight:600,
+                  background: forbiddenDatePairs.length > 0 ? "#b45309" : "#fff",
+                  color: forbiddenDatePairs.length > 0 ? "#fff" : "#b45309",
+                  borderColor:"#fcd34d" }}>
+                🗓 日期版王不見王{forbiddenDatePairs.length > 0 ? `(${forbiddenDatePairs.length})` : ""}
+              </button>
               {ctrlSelected.size > 0 && (
                 <div style={{ display:"flex", alignItems:"center", gap:6 }}>
                   <span style={{ fontSize:12, color:"#374151", fontWeight:600 }}>已選 {ctrlSelected.size} 格</span>
@@ -3261,7 +3284,14 @@ export default function AdminPage() {
                         return (
                           <span key={uid} style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"4px 10px", background:"#dbeafe", color:"#1e40af", borderRadius:14, fontSize:12 }}>
                             {u.name || uid}
-                            <span onClick={() => setExtraOffThisCycle(p => p.filter(x => x !== uid))}
+                            <span onClick={() => {
+                              // Bug #6 修法:移除時自動 POST,避免 UI state 與 DB 不同步
+                              const next = extraOffThisCycle.filter(x => x !== uid);
+                              setExtraOffThisCycle(next);
+                              api.post("/rules", { rules: { extra_off_this_cycle: next } })
+                                .then(() => showToast(`✓ 已移除 ${u.name || uid}(共 ${next.length} 人)`))
+                                .catch(() => showToast("✗ 移除失敗,請手動點儲存名單", false));
+                            }}
                               style={{ cursor:"pointer", fontWeight:700, marginLeft:2 }}>×</span>
                           </span>
                         );
@@ -3270,18 +3300,27 @@ export default function AdminPage() {
                     <div style={{ display:"flex", gap:8, alignItems:"center" }}>
                       <select value="" onChange={e => {
                         const v = e.target.value;
-                        if (v && !extraOffThisCycle.includes(v)) setExtraOffThisCycle(p => [...p, v]);
+                        if (v && !extraOffThisCycle.includes(v)) {
+                          // Bug #6 修法:新增時自動 POST,避免 UI state 與 DB 不同步
+                          // 過去的 bug:使用者下拉選人後沒按「儲存名單」就直接去排班 → DB 空集合 → 功能完全沒生效
+                          const next = [...extraOffThisCycle, v];
+                          setExtraOffThisCycle(next);
+                          const nm = nurseUsers.find(u => u.uid === v)?.name || v;
+                          api.post("/rules", { rules: { extra_off_this_cycle: next } })
+                            .then(() => showToast(`✓ 已加入 ${nm} 並儲存(共 ${next.length} 人)`))
+                            .catch(() => showToast("✗ 加入後儲存失敗,請手動點儲存名單", false));
+                        }
                       }} style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:7, fontSize:13, fontFamily:"inherit", maxWidth:200 }}>
-                        <option value="">+ 新增護理師…</option>
+                        <option value="">+ 新增護理師(自動儲存)…</option>
                         {nurseUsers.filter(u => !extraOffThisCycle.includes(u.uid)).map(u => (
                           <option key={u.uid} value={u.uid}>{u.name || u.uid}{u.halftime ? " (半)" : ""}</option>
                         ))}
                       </select>
                       <button className="btn btn-primary" onClick={() => {
                         api.post("/rules", { rules: { extra_off_this_cycle: extraOffThisCycle } })
-                          .then(() => showToast(`✓ 已儲存 ${extraOffThisCycle.length} 人`))
+                          .then(() => showToast(`✓ 已重新儲存 ${extraOffThisCycle.length} 人`))
                           .catch(() => showToast("✗ 儲存失敗", false));
-                      }}>儲存名單</button>
+                      }} title="若擔心同步出錯可點此重送一次"><span style={{ opacity:0.85 }}>🔄</span> 重新儲存</button>
                       {extraOffThisCycle.length > 0 && (
                         <button className="btn" onClick={() => {
                           if (!confirm("確定清空本期多休名單?")) return;
@@ -3613,7 +3652,7 @@ export default function AdminPage() {
                     return (
                       <details style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px" }}>
                         <summary style={{ cursor:"pointer", fontWeight:700, color:"#334155", fontSize:14 }}>
-                          ⚙ 進階調參(懲罰值)　<span style={{ color:"#94a3b8", fontWeight:500, fontSize:12 }}>一般不需調;調完儲存排班規則即生效</span>
+                          ⚙ 進階調參(懲罰值)　<span style={{ color:"#94a3b8", fontWeight:500, fontSize:12 }}>一般不需調;本區塊有獨立儲存按鈕</span>
                         </summary>
                         <div style={{ marginTop:12, display:"flex", flexDirection:"column", gap:14 }}>
                           {/* 預設方案按鈕列 */}
@@ -3688,7 +3727,21 @@ export default function AdminPage() {
                             </div>
                           ))}
                           <div style={{ fontSize:11, color:"#64748b", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, padding:"6px 10px" }}>
-                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。調完按下方「儲存排班規則」才會生效。
+                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。<b>調完按下方獨立的「💾 儲存進階調參」按鈕即生效,不用動主規則儲存。</b>
+                          </div>
+                          {/* Feature #3:進階調參獨立儲存按鈕 — 只送 penalties,不動其他規則區塊 */}
+                          <div style={{ display:"flex", gap:10, alignItems:"center", borderTop:"1px solid #e2e8f0", paddingTop:12 }}>
+                            <button
+                              className="btn btn-primary"
+                              style={{ background:"#6366f1", borderColor:"#6366f1", opacity: savingRules === "penalties" ? 0.6 : 1 }}
+                              disabled={savingRules !== null}
+                              onClick={() => saveSchedulingRules("penalties")}
+                            >
+                              {savingRules === "penalties" ? "儲存中…" : "💾 儲存進階調參"}
+                            </button>
+                            <span style={{ fontSize:11, color:"#94a3b8" }}>
+                              只存懲罰值,不影響規則/比例區塊。
+                            </span>
                           </div>
                         </div>
                       </details>
@@ -6042,6 +6095,190 @@ export default function AdminPage() {
                   style={{ padding:"8px 16px", borderRadius:8, background:"#fff", border:"1px solid #d1d5db", cursor:"pointer", color:"#374151", fontSize:13 }}>取消</button>
                 <button onClick={applyAll}
                   style={{ padding:"8px 16px", borderRadius:8, background:"#dc2626", border:"none", cursor:"pointer", color:"#fff", fontSize:13, fontWeight:600 }}>
+                  儲存 ({validRows.length})
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── Feature #5 日期版王不見王 Modal */}
+      {datePairModalOpen && (() => {
+        // 有效列定義:A/B 兩邊各至少一個日期(重複移除),互不重疊
+        const normalizeRow = (row: ForbiddenDatePair): ForbiddenDatePair => ({
+          dates_a: Array.from(new Set((row.dates_a || []).filter(Boolean))).sort(),
+          dates_b: Array.from(new Set((row.dates_b || []).filter(Boolean))).sort(),
+          nurse_uids: Array.from(new Set((row.nurse_uids || []).filter(Boolean))),
+          label: row.label || "",
+        });
+        const validRows = datePairDraft
+          .map(normalizeRow)
+          .filter(r => r.dates_a.length > 0 && r.dates_b.length > 0
+            && !r.dates_a.some(d => r.dates_b.includes(d)));
+        const cap = (r: ForbiddenDatePair) => Math.floor((r.dates_a.length + r.dates_b.length) / 2);
+        const nurseName = (uid: string) => nurseUsers.find(u => u.uid === uid)?.name || uid;
+
+        const applyAll = async () => {
+          const payload = validRows;
+          setForbiddenDatePairs(payload);
+          setDatePairModalOpen(false);
+          try {
+            await api.post("/rules", { rules: { forbidden_date_pairs: payload } });
+            showToast(`✓ 已儲存 ${payload.length} 條日期版王不見王`);
+          } catch (err: any) {
+            showToast(`✗ 儲存失敗:${err.response?.data?.detail ?? err.message}`, false);
+          }
+        };
+
+        const toggleDate = (idx: number, side: "a" | "b", date: string) => {
+          if (!date) return;
+          setDatePairDraft(rows => rows.map((r, i) => {
+            if (i !== idx) return r;
+            const key = side === "a" ? "dates_a" : "dates_b";
+            const set = new Set(r[key] || []);
+            if (set.has(date)) set.delete(date); else set.add(date);
+            return { ...r, [key]: Array.from(set).sort() };
+          }));
+        };
+
+        const toggleNurse = (idx: number, uid: string) => {
+          setDatePairDraft(rows => rows.map((r, i) => {
+            if (i !== idx) return r;
+            const set = new Set(r.nurse_uids || []);
+            if (set.has(uid)) set.delete(uid); else set.add(uid);
+            return { ...r, nurse_uids: Array.from(set) };
+          }));
+        };
+
+        return (
+          <div onClick={() => setDatePairModalOpen(false)}
+            style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:12 }}>
+            <div onClick={(e) => e.stopPropagation()}
+              style={{ background:"#fff", borderRadius:12, padding:20, maxWidth:720, width:"100%", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,.2)" }}>
+              <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
+                <div style={{ fontSize:17, fontWeight:700, color:"#b45309" }}>🗓 日期版王不見王</div>
+                <button onClick={() => setDatePairModalOpen(false)}
+                  style={{ padding:"4px 10px", borderRadius:6, background:"transparent", border:"1px solid #e5e7eb", cursor:"pointer", color:"#6b7280", fontSize:13 }}>✕ 關閉</button>
+              </div>
+
+              <div style={{ fontSize:12, color:"#78350f", background:"#fffbeb", padding:"10px 12px", borderRadius:8, marginBottom:12, lineHeight:1.65, border:"1px solid #fde68a" }}>
+                <b>規則</b>:同一人在 A/B 兩組日期內的 <b>OFF 總天數</b> ≤ <code style={{ background:"#fef3c7", padding:"0 4px", borderRadius:3 }}>floor((|A|+|B|)/2)</code>。<br />
+                <b>範例</b>:A=12/24+12/25(2 天), B=12/31+1/1(2 天) → 上限 = 2。
+                若 A 放了 2 天 OFF,則 B 必須 0 天;若 A 放 1 天,B 最多 1 天。<br />
+                <b>範圍</b>:未指定護理師 = 套在全體;有指定則只套名單。可一次建多組規則。
+              </div>
+
+              <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+                {datePairDraft.map((p, idx) => {
+                  const normalized = normalizeRow(p);
+                  const myCap = cap(normalized);
+                  const overlap = normalized.dates_a.filter(d => normalized.dates_b.includes(d));
+                  return (
+                    <div key={idx} style={{ padding:"12px 14px", background:"#fafafa", borderRadius:10, border:"1px solid #e5e7eb", display:"flex", flexDirection:"column", gap:10 }}>
+                      <div style={{ display:"flex", gap:10, alignItems:"center", flexWrap:"wrap" }}>
+                        <input type="text" placeholder="標籤(選填,例:過年禁雙)"
+                          value={p.label || ""}
+                          onChange={e => setDatePairDraft(rs => rs.map((r,i) => i===idx ? { ...r, label: e.target.value } : r))}
+                          style={{ padding:"5px 10px", border:"1px solid #d1d5db", borderRadius:6, fontSize:13, flex:1, minWidth:200 }} />
+                        <span style={{ fontSize:13, fontWeight:700, color: myCap > 0 ? "#b45309" : "#9ca3af" }}>
+                          上限 = {myCap} 天(A {normalized.dates_a.length} + B {normalized.dates_b.length})
+                        </span>
+                        <button onClick={() => setDatePairDraft(rs => rs.filter((_,i) => i !== idx))}
+                          style={{ padding:"5px 10px", borderRadius:6, background:"#fff", border:"1px solid #e5e7eb", cursor:"pointer", color:"#dc2626", fontSize:13 }}
+                          title="移除本列">✕</button>
+                      </div>
+
+                      {/* A/B 兩組日期選擇 */}
+                      {(["a", "b"] as const).map(side => {
+                        const dates = side === "a" ? p.dates_a || [] : p.dates_b || [];
+                        return (
+                          <div key={side} style={{ display:"flex", gap:8, alignItems:"flex-start", flexWrap:"wrap" }}>
+                            <div style={{ fontSize:12, fontWeight:700, color: side === "a" ? "#2563eb" : "#db2777", minWidth:50, paddingTop:6 }}>
+                              {side === "a" ? "A 組" : "B 組"}
+                            </div>
+                            <input type="date"
+                              onChange={e => { toggleDate(idx, side, e.target.value); e.target.value = ""; }}
+                              style={{ padding:"5px 8px", border:"1px dashed #d1d5db", borderRadius:6, fontSize:12 }}
+                              title={`新增 ${side.toUpperCase()} 組日期`} />
+                            <div style={{ display:"flex", flexWrap:"wrap", gap:4, flex:1 }}>
+                              {dates.length === 0 && (
+                                <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center" }}>(尚未選日期)</span>
+                              )}
+                              {dates.map(d => (
+                                <span key={d} style={{
+                                  display:"inline-flex", alignItems:"center", gap:4, padding:"3px 8px",
+                                  background: side === "a" ? "#dbeafe" : "#fce7f3",
+                                  color: side === "a" ? "#1e40af" : "#9f1239",
+                                  borderRadius:12, fontSize:11, fontWeight:600,
+                                }}>
+                                  {d.slice(5)}
+                                  <span onClick={() => toggleDate(idx, side, d)}
+                                    style={{ cursor:"pointer", fontWeight:700 }}>×</span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {overlap.length > 0 && (
+                        <div style={{ fontSize:11, color:"#991b1b", background:"#fef2f2", padding:"5px 10px", borderRadius:6 }}>
+                          ⚠ A/B 有重疊日期:{overlap.map(d => d.slice(5)).join(", ")} — 儲存時會略過本列
+                        </div>
+                      )}
+
+                      {/* 套用對象 */}
+                      <div style={{ borderTop:"1px dashed #e5e7eb", paddingTop:8 }}>
+                        <div style={{ fontSize:11, color:"#6b7280", marginBottom:4 }}>
+                          套用對象:<b>{(p.nurse_uids || []).length === 0 ? "全體護理師" : `指定 ${(p.nurse_uids || []).length} 位`}</b>
+                        </div>
+                        <div style={{ display:"flex", flexWrap:"wrap", gap:4, alignItems:"center" }}>
+                          <select value="" onChange={e => { const v = e.target.value; if (v) { toggleNurse(idx, v); e.target.value = ""; } }}
+                            style={{ padding:"4px 8px", border:"1px dashed #d1d5db", borderRadius:6, fontSize:12, maxWidth:150 }}>
+                            <option value="">+ 新增護理師…</option>
+                            {nurseUsers.filter(u => !(p.nurse_uids || []).includes(u.uid)).map(u => (
+                              <option key={u.uid} value={u.uid}>{u.name || u.uid}</option>
+                            ))}
+                          </select>
+                          {(p.nurse_uids || []).map(uid => (
+                            <span key={uid} style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"2px 8px", background:"#e0e7ff", color:"#3730a3", borderRadius:12, fontSize:11 }}>
+                              {nurseName(uid)}
+                              <span onClick={() => toggleNurse(idx, uid)} style={{ cursor:"pointer", fontWeight:700 }}>×</span>
+                            </span>
+                          ))}
+                          {(p.nurse_uids || []).length > 0 && (
+                            <button onClick={() => setDatePairDraft(rs => rs.map((r,i) => i===idx ? { ...r, nurse_uids: [] } : r))}
+                              style={{ padding:"1px 8px", borderRadius:6, background:"#fff", border:"1px solid #e5e7eb", cursor:"pointer", color:"#6b7280", fontSize:10 }}
+                              title="清空改套全體">改套全體</button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ marginTop:12, display:"flex", gap:8, alignItems:"center" }}>
+                <button
+                  onClick={() => setDatePairDraft(rs => [...rs, { dates_a: [], dates_b: [], nurse_uids: [], label: "" }])}
+                  style={{ padding:"6px 12px", borderRadius:6, background:"#fff", border:"1px dashed #fcd34d", cursor:"pointer", color:"#b45309", fontSize:12, fontWeight:600 }}
+                >+ 新增一組</button>
+                <button
+                  onClick={() => { if (!window.confirm("確定清空全部?")) return; setDatePairDraft([]); }}
+                  disabled={datePairDraft.length === 0}
+                  style={{ padding:"6px 12px", borderRadius:6, background:"#fff", border:"1px solid #e5e7eb", cursor: datePairDraft.length === 0 ? "not-allowed" : "pointer", color: datePairDraft.length === 0 ? "#d1d5db" : "#b45309", fontSize:12 }}
+                >全部清空</button>
+                <div style={{ marginLeft:"auto", fontSize:13, fontWeight:700, color: validRows.length > 0 ? "#059669" : "#9ca3af" }}>
+                  有效 {validRows.length} / 共 {datePairDraft.length}
+                </div>
+              </div>
+
+              <div style={{ marginTop:16, display:"flex", justifyContent:"flex-end", gap:8 }}>
+                <button onClick={() => setDatePairModalOpen(false)}
+                  style={{ padding:"8px 16px", borderRadius:8, background:"#fff", border:"1px solid #d1d5db", cursor:"pointer", color:"#374151", fontSize:13 }}>取消</button>
+                <button onClick={applyAll}
+                  style={{ padding:"8px 16px", borderRadius:8, background:"#b45309", border:"none", cursor:"pointer", color:"#fff", fontSize:13, fontWeight:600 }}>
                   儲存 ({validRows.length})
                 </button>
               </div>

@@ -6049,15 +6049,15 @@ export default function AdminPage() {
               );
             })()}
             <div style={{ overflowX:"auto", overflowY:"auto", maxHeight:"65vh" }}>
-              <table style={{ width:"100%", borderCollapse:"collapse", tableLayout:"fixed", minWidth:320 }}>
+              <table style={{ width:"100%", borderCollapse:"collapse", tableLayout:"fixed", minWidth: isMobile ? 760 : 320 }}>
                 <colgroup>
-                  <col style={{ width:"15%" }} />
-                  <col style={{ width:"16%" }} />
-                  <col style={{ width:"9%" }} />
-                  <col style={{ width:"16%" }} />
-                  <col style={{ width:"16%" }} />
-                  <col style={{ width:"14%" }} />
-                  <col style={{ width:"14%" }} />
+                  <col style={{ width: isMobile ? 70  : "15%" }} />
+                  <col style={{ width: isMobile ? 70  : "16%" }} />
+                  <col style={{ width: isMobile ? 36  : "9%"  }} />
+                  <col style={{ width: isMobile ? 76  : "16%" }} />
+                  <col style={{ width: isMobile ? 70  : "16%" }} />
+                  <col style={{ width: isMobile ? 56  : "14%" }} />
+                  <col style={{ width: isMobile ? 220 : "14%" }} />
                 </colgroup>
                 <thead>
                   <tr style={{ position:"sticky", top:0, zIndex:10, background:"#f8fafc" }}>

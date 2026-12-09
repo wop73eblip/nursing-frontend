@@ -28,6 +28,7 @@ export default function HomePage() {
   const nav = useNavigate();
   const user = getAuth();
   const isSuperadmin = user?.role === "superadmin";
+  const isAdminLike = ["admin", "superadmin", "dual"].includes(user?.role ?? "");
 
   const [modules, setModules] = useState<ModuleCard[]>(() => {
     try { const c = localStorage.getItem("homeModules"); if (c) return JSON.parse(c); } catch {}
@@ -46,6 +47,7 @@ export default function HomePage() {
 
   function openModule(m: ModuleCard) {
     if (!m.enabled) return;
+    if (m.key === "data" && !isAdminLike) return; // 學習系統僅管理員可進入
     if (m.key === "schedule") {
       nav(["nurse", "dual"].includes(user?.role ?? "") ? "/nurse" : "/admin");
     } else if (m.key === "data") {
@@ -159,14 +161,17 @@ export default function HomePage() {
         <div className="hp-grid">
           {displayModules.map(m => {
             const ic = ICON[m.key] ?? { emoji: "📦", bg: "#eef2f7" };
-            const showLock = m.key === "sys-cards";
+            const lockedForUser = m.key === "data" && !isAdminLike;
+            const showLock = m.key === "sys-cards" || lockedForUser;
+            const effectiveEnabled = m.enabled && !lockedForUser;
             return (
               <div
                 key={m.key}
-                className={`hp-card ${m.enabled ? "enabled" : "disabled"}`}
+                className={`hp-card ${effectiveEnabled ? "enabled" : "disabled"}`}
                 onClick={() => openModule(m)}
                 role="button"
-                aria-disabled={!m.enabled}
+                aria-disabled={!effectiveEnabled}
+                title={lockedForUser ? "僅管理員可進入" : undefined}
               >
                 {!m.enabled && <span className="hp-soon">即將推出</span>}
                 {showLock && <span className="hp-lock">🔒</span>}

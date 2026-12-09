@@ -28,7 +28,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/home" element={<RequireAuth><HomePage /></RequireAuth>} />
-        <Route path="/data" element={<RequireAuth><DataPage /></RequireAuth>} />
+        <Route path="/data" element={<RequireAuth adminOnly><DataPage /></RequireAuth>} />
         <Route path="/game-admin" element={<RequireAuth superOnly><GameAdminPage /></RequireAuth>} />
         <Route path="/system-cards" element={<RequireAuth superOnly><SystemCardsPage /></RequireAuth>} />
         <Route path="/nurse" element={<RequireAuth><NursePage /></RequireAuth>} />

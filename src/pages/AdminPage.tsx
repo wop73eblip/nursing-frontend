@@ -2561,9 +2561,38 @@ export default function AdminPage() {
                     style={{ padding:"3px 10px", borderRadius:5, background:"#16a34a", color:"#fff", border:"none", cursor:"pointer", fontSize:12, fontWeight:600 }}>
                     填入 ▾
                   </button>
+                  <button onClick={async () => {
+                    const cells = [...ctrlSelected].map(k => { const idx = k.indexOf("_"); return { uid: k.slice(0, idx), date: k.slice(idx+1) }; });
+                    if (!window.confirm(`確定要清空 ${cells.length} 格班別?(含已確認的格子)`)) return;
+                    const updates = cells.map(c => ({ nurse_uid: c.uid, date: c.date, shift: null }));
+                    setSchedule(prev => {
+                      const map = new Map(prev.map(r => [`${r.nurse_uid}_${r.date}`, r]));
+                      for (const c of cells) {
+                        const k = `${c.uid}_${c.date}`;
+                        const old = map.get(k);
+                        map.set(k, {
+                          ...(old || { nurse_uid: c.uid, date: c.date, confirmed: false } as any),
+                          shift: null,
+                          confirmed: false,
+                        });
+                      }
+                      return Array.from(map.values());
+                    });
+                    setCtrlSelected(new Set());
+                    showToast(`✓ 已清空 ${cells.length} 格班別`);
+                    api.post("/schedule/shifts/batch", updates).catch((err: any) => {
+                      showToast(`✗ ${err.response?.data?.detail ?? err.message}`, false);
+                      fetchSchedule();
+                    });
+                  }}
+                    title="把目前框選的格子(不管跨幾位護理師/幾天)班別全部清成空白。已確認的也會一併清掉。"
+                    style={{ padding:"3px 10px", borderRadius:5, background:"#fff", color:"#dc2626", border:"1px solid #fca5a5", cursor:"pointer", fontSize:12, fontWeight:600 }}>
+                    🗑 清空班別
+                  </button>
                   <button onClick={() => setCtrlSelected(new Set())}
+                    title="只清掉目前的框選,不動班別內容"
                     style={{ padding:"3px 8px", borderRadius:5, background:"#fff", color:"#6b7280", border:"1px solid #e5e7eb", cursor:"pointer", fontSize:11 }}>
-                    清除
+                    清除選取
                   </button>
                 </div>
               )}

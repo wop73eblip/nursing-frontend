@@ -299,6 +299,9 @@ export default function AdminPage() {
   const [termDialog, setTermDialog] = useState<{ uid: string; date: string } | null>(null);
   // 離職 cascade 確認(含已確認班別清空)
   const [termConfirm, setTermConfirm] = useState<{ uid: string; name: string; date: string; confirmedCount: number } | null>(null);
+  // 離職「延遲儲存」:uid -> 新 terminated_at (null 表示要清除)。改日期/✕ 清除不會立刻送 DB,要按「💾 儲存人員去留」才送
+  const [termStaged, setTermStaged] = useState<Record<string, string | null>>({});
+  const [savingTerm, setSavingTerm] = useState(false);
   // 預班健檢結果
   const [healthResult, setHealthResult] = useState<{ critical: string[]; warning: string[]; info: string[] } | null>(null);
   // 本期多休名單:在排班規則 tab 時每 10 秒輪詢同步護理師那端的勾選
@@ -733,6 +736,8 @@ export default function AdminPage() {
   useEffect(() => { fetchUsers(); fetchRules(); }, []);
   useEffect(() => { if (tab==="schedule") fetchSchedule(); }, [tab, ym, cycle.start_date, cycle.end_date]);
   useEffect(() => { if (tab==="logs") fetchLogs(); }, [tab]);
+  // 進入「一鍵生成」tab 時 refetch /rules,讓用戶看到的 = DB 中 solver 會用的值;若有編輯中未存的改動,此時會被 DB 覆蓋,用戶能發現「沒存到」
+  useEffect(() => { if (tab==="generate") { fetchRules(); fetchUsers(); } }, [tab]);
 
   // ── 浮動日期表頭：量測欄寬 + 表格容器左緣/寬度（避免錯位）
   useEffect(() => {
@@ -1857,6 +1862,31 @@ export default function AdminPage() {
   }
 
   // 新增/修改前先檢查該日期之後有幾筆已確認班別,若有則跳確認框
+  // 儲存人員去留的延遲變更(逐一送 submitTerminate / 透過 checkAndTerminate 檢查 confirmed 班別)
+  async function flushTermStaged() {
+    if (savingTerm) return;
+    const entries = Object.entries(termStaged);
+    if (entries.length === 0) {
+      showToast("沒有未儲存的變更");
+      return;
+    }
+    setSavingTerm(true);
+    try {
+      for (const [uid, date] of entries) {
+        if (date === null) {
+          // 清除離職
+          await submitTerminate(uid, null);
+        } else {
+          // 設定/變更離職日期(透過 checkAndTerminate 檢查後面是否還有已確認班別)
+          await checkAndTerminate(uid, date);
+        }
+      }
+      setTermStaged({});
+    } finally {
+      setSavingTerm(false);
+    }
+  }
+
   async function checkAndTerminate(uid: string, date: string) {
     try {
       // 讀取 schedule 中 date 之後的已確認班別
@@ -3458,29 +3488,58 @@ export default function AdminPage() {
                   </div>
 
                   <div className="setting-section">
-                    <div className="setting-title">📅 特殊日期人數覆蓋</div>
-                    <div style={{ fontSize:12, color:"#9ca3af", marginBottom:10 }}>可針對特定日期設定不同於預設的各班人數</div>
-                    {rulesForm.special_dates.map((sd, i) => (
-                      <div key={i} style={{ display:"flex", gap:8, alignItems:"center", marginBottom:8, flexWrap:"wrap" }}>
-                        <input type="date" value={sd.date}
-                          onChange={e => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,date:e.target.value}:x)}))}
-                          style={{ border:"1px solid #e5e7eb", borderRadius:7, padding:"5px 9px", fontFamily:"inherit", fontSize:13 }} />
-                        {(["d","e","n"] as const).map(f => (
-                          <div key={f} style={{ display:"flex", alignItems:"center", gap:4 }}>
-                            <span style={{ fontSize:12, fontWeight:600 }}>{f.toUpperCase()}:</span>
-                            <NumInput min={0} max={20} value={(sd as any)[f]}
-                              onChange={n => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,[f]:n}:x)}))}
-                              style={{ width:50, border:"1px solid #e5e7eb", borderRadius:6, padding:"4px 6px", fontFamily:"inherit", fontSize:13 }} />
-                          </div>
-                        ))}
-                        <button onClick={() => setRulesForm(p=>({...p,special_dates:p.special_dates.filter((_,j)=>j!==i)}))}
-                          style={{ background:"#fef2f2", color:"#dc2626", border:"1px solid #fecaca", borderRadius:7, padding:"4px 10px", fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>✕</button>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:4 }}>
+                      <div>
+                        <div className="setting-title" style={{ marginBottom:2 }}>📅 特殊日期人數覆蓋</div>
+                        <div style={{ fontSize:12, color:"#9ca3af" }}>可針對特定日期設定不同於預設的各班人數</div>
                       </div>
-                    ))}
-                    <button className="btn btn-outline btn-sm" style={{ marginTop:4 }}
-                      onClick={() => setRulesForm(p=>({...p,special_dates:[...p.special_dates,{date:"",d:3,e:3,n:3}]}))}>
-                      ＋ 新增特殊日期
-                    </button>
+                      <button className="btn btn-outline btn-sm"
+                        onClick={() => setRulesForm(p=>({...p,special_dates:[...p.special_dates,{date:"",d:3,e:3,n:3}]}))}>
+                        ＋ 新增
+                      </button>
+                    </div>
+                    {rulesForm.special_dates.length === 0 ? (
+                      <div style={{ padding:16, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center", fontSize:13, color:"#9ca3af", marginTop:10 }}>
+                        尚無特殊日期
+                      </div>
+                    ) : (
+                      <div style={{ marginTop:10, background:"#fff", borderRadius:8, border:"1px solid #f3f4f6", overflow:"hidden" }}>
+                        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+                          <thead>
+                            <tr style={{ color:"#6b7280", fontSize:12, background:"#fafafa" }}>
+                              <th style={{ textAlign:"left",   padding:"8px 12px", fontWeight:500 }}>日期</th>
+                              <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:70 }}>D 人數</th>
+                              <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:70 }}>E 人數</th>
+                              <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:70 }}>N 人數</th>
+                              <th style={{ width:40 }}></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rulesForm.special_dates.map((sd, i) => (
+                              <tr key={i} style={{ borderTop:"1px solid #f3f4f6" }}>
+                                <td style={{ padding:"8px 12px" }}>
+                                  <input type="date" value={sd.date}
+                                    onChange={e => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,date:e.target.value}:x)}))}
+                                    style={{ border:"1px solid #e5e7eb", borderRadius:6, padding:"4px 8px", fontFamily:"inherit", fontSize:13 }} />
+                                </td>
+                                {(["d","e","n"] as const).map(f => (
+                                  <td key={f} style={{ textAlign:"center", padding:"8px 12px" }}>
+                                    <NumInput min={0} max={20} value={(sd as any)[f]}
+                                      onChange={n => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,[f]:n}:x)}))}
+                                      style={{ width:50, border:"1px solid #e5e7eb", borderRadius:6, padding:"4px 6px", fontFamily:"inherit", fontSize:13, textAlign:"center" }} />
+                                  </td>
+                                ))}
+                                <td style={{ textAlign:"center", padding:"8px 12px" }}>
+                                  <button onClick={() => setRulesForm(p=>({...p,special_dates:p.special_dates.filter((_,j)=>j!==i)}))}
+                                    style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1, padding:"2px 4px" }}
+                                    title="移除此日期">✕</button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
 
                   <div className="setting-section">
@@ -3802,76 +3861,108 @@ export default function AdminPage() {
 
                   {/* 個別護理師比例覆蓋 */}
                   <div style={{ borderTop:"1px solid #f3f4f6", paddingTop:16, marginTop:4 }}>
-                    <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:10 }}>
+                    <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", marginBottom:10 }}>
                       <div>
                         <div style={{ fontSize:13, fontWeight:700, color:"#374151" }}>個別護理師比例覆蓋</div>
                         <div style={{ fontSize:11, color:"#9ca3af" }}>列表中的護理師優先使用個人比例，其他人套用全域預設</div>
                       </div>
-                      <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
-                        onClick={() => {
-                          // 找第一個還沒在清單中的輪班護理師
-                          const taken = new Set(ratioOverrides.map(o => o.nurse_uid));
-                          const first = nurseUsers.find(u => isRotationAttr(u.attr) && !taken.has(u.uid));
-                          if (!first) return;
-                          setRatioOverrides(prev => [...prev, { nurse_uid: first.uid, ratio: defaultRatioForAttr(first.attr) }]);
-                        }}
-                        disabled={nurseUsers.filter(u => isRotationAttr(u.attr) && !ratioOverrides.some(o => o.nurse_uid === u.uid)).length === 0}
-                      >+ 新增覆蓋</button>
+                      <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                        <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
+                          onClick={() => {
+                            const taken = new Set(ratioOverrides.map(o => o.nurse_uid));
+                            const first = nurseUsers.find(u => isRotationAttr(u.attr) && !taken.has(u.uid));
+                            if (!first) return;
+                            setRatioOverrides(prev => [...prev, { nurse_uid: first.uid, ratio: defaultRatioForAttr(first.attr) }]);
+                          }}
+                          disabled={nurseUsers.filter(u => isRotationAttr(u.attr) && !ratioOverrides.some(o => o.nurse_uid === u.uid)).length === 0}
+                        >＋ 新增</button>
+                        <button
+                          className="btn btn-primary"
+                          style={{ fontSize:12, padding:"4px 12px", opacity: savingRules === "ratio" ? 0.6 : 1 }}
+                          disabled={savingRules !== null}
+                          onClick={() => saveSchedulingRules("ratio")}
+                        >
+                          {savingRules === "ratio" ? "儲存中…" : "💾 儲存"}
+                        </button>
+                      </div>
                     </div>
 
-                    {ratioOverrides.length === 0 && (
-                      <div style={{ fontSize:12, color:"#d1d5db", textAlign:"center", padding:"12px 0" }}>尚無個別設定</div>
+                    {ratioOverrides.length === 0 ? (
+                      <div style={{ padding:16, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center", fontSize:13, color:"#9ca3af", marginTop:6 }}>
+                        尚無個別設定
+                      </div>
+                    ) : (
+                      <div style={{ marginTop:6, background:"#fff", borderRadius:8, border:"1px solid #f3f4f6", overflow:"hidden" }}>
+                        <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+                          <thead>
+                            <tr style={{ color:"#6b7280", fontSize:12, background:"#fafafa" }}>
+                              <th style={{ textAlign:"left",  padding:"8px 12px", fontWeight:500 }}>護理師</th>
+                              <th style={{ textAlign:"left",  padding:"8px 12px", fontWeight:500, width:90 }}>屬性</th>
+                              <th style={{ textAlign:"left",  padding:"8px 12px", fontWeight:500 }}>比例設定</th>
+                              <th style={{ width:40 }}></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {ratioOverrides.map((ov, idx) => {
+                              const nurse = users.find(u => u.uid === ov.nurse_uid);
+                              const nurseAttr = nurse?.attr ?? "";
+                              const availableKeys = attrShifts(nurseAttr);
+                              const takenUids = new Set(ratioOverrides.filter((_, i) => i !== idx).map(o => o.nurse_uid));
+                              const candidateNurses = nurseUsers.filter(u => isRotationAttr(u.attr) && !takenUids.has(u.uid));
+                              const inputStyle = { width:46, border:"1px solid #e5e7eb", borderRadius:6, padding:"3px 6px", fontFamily:"inherit", fontSize:13, textAlign:"center" as const };
+                              return (
+                                <tr key={idx} style={{ borderTop:"1px solid #f3f4f6" }}>
+                                  <td style={{ padding:"8px 12px" }}>
+                                    <select value={ov.nurse_uid}
+                                      onChange={e => {
+                                        const newUid = e.target.value;
+                                        const newNurse = users.find(u => u.uid === newUid);
+                                        const newAttr = newNurse?.attr ?? "";
+                                        setRatioOverrides(prev => prev.map((o, i) => i === idx
+                                          ? { nurse_uid: newUid, ratio: defaultRatioForAttr(newAttr) }
+                                          : o));
+                                      }}
+                                      style={{ border:"1px solid #e5e7eb", borderRadius:6, padding:"4px 8px", fontSize:13, fontFamily:"inherit", maxWidth:160 }}>
+                                      {candidateNurses.map(u => (
+                                        <option key={u.uid} value={u.uid}>{u.name}</option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td style={{ padding:"8px 12px" }}>
+                                    <span style={{ fontSize:11, background:"#f3f4f6", color:"#6b7280", padding:"2px 7px", borderRadius:4 }}>{nurseAttr || "—"}</span>
+                                  </td>
+                                  <td style={{ padding:"8px 12px" }}>
+                                    {availableKeys.length > 0 ? (
+                                      <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
+                                        {availableKeys.map((k, ki) => (
+                                          <span key={k} style={{ display:"flex", alignItems:"center", gap:3 }}>
+                                            {ki > 0 && <span style={{ color:"#d1d5db" }}>:</span>}
+                                            <span style={{ fontSize:12, fontWeight:600, color:"#6b7280" }}>{k}</span>
+                                            <NumInput min={1} max={99}
+                                              value={ov.ratio[k] ?? 1}
+                                              onChange={n => setRatioOverrides(prev => prev.map((o, i) => i === idx
+                                                ? { ...o, ratio: { ...o.ratio, [k]: n } }
+                                                : o))}
+                                              style={inputStyle} />
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span style={{ fontSize:12, color:"#ef4444" }}>屬性已非輪班，比例無效</span>
+                                    )}
+                                  </td>
+                                  <td style={{ textAlign:"center", padding:"8px 12px" }}>
+                                    <button onClick={() => setRatioOverrides(prev => prev.filter((_, i) => i !== idx))}
+                                      style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1, padding:"2px 4px" }}
+                                      title="移除此覆蓋">✕</button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     )}
-
-                    {ratioOverrides.map((ov, idx) => {
-                      const nurse = users.find(u => u.uid === ov.nurse_uid);
-                      const nurseAttr = nurse?.attr ?? "";
-                      const availableKeys = attrShifts(nurseAttr);
-                      // 已在清單中的（不含自己）
-                      const takenUids = new Set(ratioOverrides.filter((_, i) => i !== idx).map(o => o.nurse_uid));
-                      const candidateNurses = nurseUsers.filter(u => isRotationAttr(u.attr) && !takenUids.has(u.uid));
-                      const inputStyle = { width:50, border:"1px solid #e5e7eb", borderRadius:7, padding:"4px 8px", fontFamily:"inherit", fontSize:13 };
-                      return (
-                        <div key={idx} style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", padding:"8px 0", borderBottom:"1px solid #f3f4f6" }}>
-                          <select value={ov.nurse_uid}
-                            onChange={e => {
-                              const newUid = e.target.value;
-                              const newNurse = users.find(u => u.uid === newUid);
-                              const newAttr = newNurse?.attr ?? "";
-                              setRatioOverrides(prev => prev.map((o, i) => i === idx
-                                ? { nurse_uid: newUid, ratio: defaultRatioForAttr(newAttr) }
-                                : o));
-                            }}
-                            style={{ border:"1px solid #e5e7eb", borderRadius:7, padding:"4px 8px", fontSize:13, fontFamily:"inherit" }}>
-                            {candidateNurses.map(u => (
-                              <option key={u.uid} value={u.uid}>{u.name}（{u.attr}）</option>
-                            ))}
-                          </select>
-                          <span style={{ fontSize:12, color:"#9ca3af" }}>{nurseAttr || "—"}</span>
-                          {availableKeys.length > 0 ? (
-                            <div style={{ display:"flex", alignItems:"center", gap:4 }}>
-                              {availableKeys.map((k, ki) => (
-                                <span key={k} style={{ display:"flex", alignItems:"center", gap:4 }}>
-                                  {ki > 0 && <span style={{ color:"#9ca3af" }}>：</span>}
-                                  <span style={{ fontSize:12, fontWeight:600 }}>{k}</span>
-                                  <NumInput min={1} max={99}
-                                    value={ov.ratio[k] ?? 1}
-                                    onChange={n => setRatioOverrides(prev => prev.map((o, i) => i === idx
-                                      ? { ...o, ratio: { ...o.ratio, [k]: n } }
-                                      : o))}
-                                    style={inputStyle} />
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize:12, color:"#ef4444" }}>屬性已非輪班，比例無效</span>
-                          )}
-                          <button onClick={() => setRatioOverrides(prev => prev.filter((_, i) => i !== idx))}
-                            style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1, padding:"2px 4px" }}
-                            title="移除此覆蓋">✕</button>
-                        </div>
-                      );
-                    })}
                   </div>
 
                   <div style={{ display:"flex", gap:12, alignItems:"flex-start", flexWrap:"wrap" }}>
@@ -3897,80 +3988,87 @@ export default function AdminPage() {
                     </div>
                   )}
 
-                  <button
-                    className="btn btn-primary"
-                    style={{ alignSelf:"flex-start", opacity: savingRules === "ratio" ? 0.6 : 1 }}
-                    disabled={savingRules !== null}
-                    onClick={() => saveSchedulingRules("ratio")}
-                  >
-                    {savingRules === "ratio" ? "儲存中…" : "儲存輪班比例"}
-                  </button>
                 </div>
               </div>
             </div>
 
             {/* ─── 🚪 人員去留 ─────────────────────────── */}
             <div className="card">
-              <div className="card-head">
-                <div style={{ fontSize:16, fontWeight:700 }}>🚪 人員去留</div>
-                <span style={{ fontSize:12, color:"#6b7280" }}>離職後不計入排班池</span>
+              <div className="card-head" style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between" }}>
+                <div>
+                  <div style={{ fontSize:16, fontWeight:700 }}>🚪 人員去留</div>
+                  <span style={{ fontSize:12, color:"#6b7280" }}>離職後不計入排班池</span>
+                </div>
+                <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                  <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
+                    onClick={() => setTermDialog({ uid: "", date: cycle.start_date || "" })}>
+                    ＋ 新增
+                  </button>
+                  <button
+                    className="btn btn-primary"
+                    style={{ fontSize:12, padding:"4px 12px", opacity: savingTerm ? 0.6 : 1 }}
+                    disabled={savingTerm || Object.keys(termStaged).length === 0}
+                    onClick={flushTermStaged}
+                    title={Object.keys(termStaged).length === 0 ? "沒有未儲存變更" : `儲存 ${Object.keys(termStaged).length} 筆變更`}
+                  >
+                    {savingTerm ? "儲存中…" : "💾 儲存"}
+                  </button>
+                </div>
               </div>
               <div className="card-body">
                 <div style={{ fontSize:12, color:"#6b7280", marginBottom:10, lineHeight:1.6 }}>
-                  設定本週期內預計離職的護理師,系統會自動把離職日之後的天數從模型中排除。
+                  設定本週期內預計離職的護理師,系統會自動把離職日之後的天數從模型中排除。改日期或按 ✕ 清除後,需按右上「💾 儲存」才會真的送出。
                 </div>
                 {activeTerminated.length === 0 ? (
-                  <div style={{ padding:20, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center" }}>
-                    <div style={{ fontSize:13, color:"#6b7280", marginBottom:10 }}>本週期尚無離職名單</div>
-                    <button className="btn btn-outline" style={{ fontSize:13, padding:"6px 14px" }}
-                      onClick={() => setTermDialog({ uid: "", date: cycle.start_date || "" })}>
-                      ＋ 新增離職記錄
-                    </button>
+                  <div style={{ padding:16, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center", fontSize:13, color:"#9ca3af" }}>
+                    本週期尚無離職名單
                   </div>
                 ) : (
-                  <>
-                    <div style={{ background:"#f9fafb", borderRadius:8, padding:2 }}>
-                      <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
-                        <thead>
-                          <tr style={{ color:"#6b7280", fontSize:12 }}>
-                            <th style={{ textAlign:"left", padding:"8px 12px", fontWeight:500 }}>護理師</th>
-                            <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:70 }}>職階</th>
-                            <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:130 }}>最後上班日</th>
-                            <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:90 }}>在職天數</th>
-                            <th style={{ width:40 }}></th>
-                          </tr>
-                        </thead>
-                        <tbody style={{ background:"#fff" }}>
-                          {activeTerminated.map(u => {
-                            const eff = effDaysInCycle(u.terminated_at);
-                            return (
-                              <tr key={u.uid} style={{ borderTop:"1px solid #f3f4f6" }}>
-                                <td style={{ padding:"10px 12px", fontWeight:500 }}>{u.name}</td>
-                                <td style={{ textAlign:"center", padding:"10px 12px", color:"#6b7280" }}>{u.halftime ? "半職" : "全職"}</td>
-                                <td style={{ textAlign:"center", padding:"10px 12px" }}>
-                                  <input type="date" value={u.terminated_at ?? ""}
-                                    onChange={e => checkAndTerminate(u.uid, e.target.value)}
-                                    style={{ width:130, height:28, fontSize:12, textAlign:"center", border:"1px solid #e5e7eb", borderRadius:6, fontFamily:"inherit" }} />
-                                </td>
-                                <td style={{ textAlign:"center", padding:"10px 12px", fontWeight:500 }}>{eff} 天</td>
-                                <td style={{ textAlign:"center", padding:"10px 12px" }}>
-                                  <button onClick={() => submitTerminate(u.uid, null)}
-                                    style={{ background:"none", border:"none", color:"#dc2626", cursor:"pointer", fontSize:16, padding:"2px 4px" }}
-                                    title="取消離職(清除離職日)">✕</button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div style={{ marginTop:12, textAlign:"center" }}>
-                      <button className="btn btn-outline" style={{ fontSize:13, padding:"6px 14px" }}
-                        onClick={() => setTermDialog({ uid: "", date: cycle.start_date || "" })}>
-                        ＋ 新增離職記錄
-                      </button>
-                    </div>
-                  </>
+                  <div style={{ background:"#fff", borderRadius:8, border:"1px solid #f3f4f6", overflow:"hidden" }}>
+                    <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
+                      <thead>
+                        <tr style={{ color:"#6b7280", fontSize:12, background:"#fafafa" }}>
+                          <th style={{ textAlign:"left",  padding:"8px 12px", fontWeight:500 }}>護理師</th>
+                          <th style={{ textAlign:"left",  padding:"8px 12px", fontWeight:500, width:70 }}>職階</th>
+                          <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:140 }}>最後上班日</th>
+                          <th style={{ textAlign:"center", padding:"8px 12px", fontWeight:500, width:90 }}>在職天數</th>
+                          <th style={{ width:40 }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeTerminated.map(u => {
+                          // 顯示值優先用 staged 中的,其次 DB 值;staged 為 null 表示要清除(顯示空值)
+                          const stagedDate = u.uid in termStaged ? termStaged[u.uid] : u.terminated_at;
+                          const isDirty = u.uid in termStaged;
+                          const effDate = stagedDate ?? "";
+                          const eff = effDaysInCycle(effDate || null);
+                          return (
+                            <tr key={u.uid} style={{ borderTop:"1px solid #f3f4f6", background: isDirty ? "#fef3c7" : undefined }}>
+                              <td style={{ padding:"10px 12px", fontWeight:500 }}>
+                                {u.name}
+                                {isDirty && <span style={{ fontSize:10, color:"#92400e", marginLeft:6, background:"#fde68a", padding:"1px 6px", borderRadius:3 }}>未存</span>}
+                              </td>
+                              <td style={{ padding:"10px 12px", color:"#6b7280" }}>
+                                <span style={{ fontSize:11, background:"#f3f4f6", padding:"2px 7px", borderRadius:4 }}>{u.halftime ? "半職" : "全職"}</span>
+                              </td>
+                              <td style={{ textAlign:"center", padding:"10px 12px" }}>
+                                <input type="date" value={effDate}
+                                  onChange={e => setTermStaged(p => ({ ...p, [u.uid]: e.target.value || null }))}
+                                  style={{ width:130, height:28, fontSize:12, textAlign:"center", border:"1px solid #e5e7eb", borderRadius:6, fontFamily:"inherit" }} />
+                              </td>
+                              <td style={{ textAlign:"center", padding:"10px 12px", fontWeight:500 }}>{eff} 天</td>
+                              <td style={{ textAlign:"center", padding:"10px 12px" }}>
+                                <button
+                                  onClick={() => setTermStaged(p => ({ ...p, [u.uid]: null }))}
+                                  style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, padding:"2px 4px" }}
+                                  title="取消離職(清除離職日;需按儲存才生效)">✕</button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
             </div>
@@ -4470,6 +4568,8 @@ export default function AdminPage() {
             setGenResult(""); setCommitResult("");
             setGenVersions({}); setSelectedProfile(null);
             setConfirmGenerate(false);
+            // 按下生成前再 refetch 一次 /rules,保險起見:確保 solver 拿到的是 DB 最新值,跟畫面顯示 100% 一致
+            try { await fetchRules(); await fetchUsers(); } catch {}
             const results: Partial<Record<GenProfileKey, GenVersion>> = {};
             const currentHash = computeRulesHash();
             for (const p of GEN_PROFILES) {

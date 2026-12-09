@@ -6168,7 +6168,7 @@ export default function AdminPage() {
                             ? <span style={{ color:"#d1d5db" }} title="系統規則變更不綁日期">—</span>
                             : (logDate || <span style={{ color:"#d1d5db" }}>—</span>)}
                         </td>
-                        <td style={{ ...tdC }}>
+                        <td style={{ ...tdC, minWidth: log.action === "rule_change" ? 170 : undefined }}>
                           {(() => {
                             // rule_change / user_* actions:顯示 detail 摘要
                             if (log.action === "rule_change") {
@@ -6207,7 +6207,7 @@ export default function AdminPage() {
                                   title={fullText}
                                   onClick={() => { if (extra > 0) openFull(); }}>
                                   {shown.map((r, i) => (
-                                    <div key={i} style={{ wordBreak:"break-all", whiteSpace:"normal" }}>
+                                    <div key={i} style={{ whiteSpace:"normal", overflowWrap:"anywhere" }}>
                                       <b style={{ fontWeight:600 }}>{r.label}</b>
                                       {r.isScalar
                                         ? <>: <span style={{ color:"#dc2626" }}>{fmtRuleVal(r.before)}</span> → <span style={{ color:"#059669" }}>{fmtRuleVal(r.after)}</span></>

@@ -356,6 +356,7 @@ export default function AdminPage() {
   const apTabsRef = useRef<HTMLDivElement | null>(null);         // 頁籤列（量測浮動表頭起始 Y）
   const apTheadRowRef = useRef<HTMLTableRowElement | null>(null); // 表頭日期列（量測欄寬）
   const apStickyScrollRef = useRef<HTMLDivElement | null>(null);  // 浮動表頭橫向捲動容器
+  const apStickyTheadRef = useRef<HTMLTableRowElement | null>(null); // 浮動表頭的 tr(用來 setProperty 覆蓋 mobile CSS !important)
   const [apShowStickyHdr, setApShowStickyHdr] = useState(false);
   const [apColWidths, setApColWidths] = useState<number[]>([]);
   const [apStickyBox, setApStickyBox] = useState<{ left: number; width: number; top: number }>({ left: 0, width: 0, top: 96 });
@@ -805,6 +806,22 @@ export default function AdminPage() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [tab]);
+
+  // ── 浮動表頭 TH 寬度強制覆蓋 mobile CSS !important
+  // @media(max-width:480px) 用 !important 強制 .sticky-name-head/.sticky-attr-head/.ap-th-day/.ap-cell
+  // 的寬度(56/28/34/28),React style prop 不支援 !important,只能用 setProperty 直接覆蓋
+  useEffect(() => {
+    if (!apShowStickyHdr) return;
+    const row = apStickyTheadRef.current;
+    if (!row) return;
+    const ths = row.querySelectorAll("th");
+    apColWidths.forEach((w, i) => {
+      const th = ths[i] as HTMLElement | undefined;
+      if (!th) return;
+      th.style.setProperty("width", `${w}px`, "important");
+      th.style.setProperty("min-width", `${w}px`, "important");
+    });
+  }, [apShowStickyHdr, apColWidths]);
 
   // ── 桌面多選拖曳:window mouseup 結束
   useEffect(() => {
@@ -2600,7 +2617,7 @@ export default function AdminPage() {
                 <div ref={apStickyScrollRef} style={{ overflowX:"auto", scrollbarWidth:"none" }}>
                   <table className="tbl" style={{ tableLayout:"fixed", width:apColWidths.reduce((a,b)=>a+b,0) }}>
                     <tbody>
-                      <tr>
+                      <tr ref={apStickyTheadRef}>
                         {apColWidths.map((w, i) => {
                           if (i === 0) return <th key={i} className="sticky-name sticky-name-head" style={{ width:w, minWidth:w }}>姓名</th>;
                           if (i === 1) return <th key={i} className="sticky-attr-head" style={{ width:w, minWidth:w, left: apColWidths[0] || 70 }}>班屬</th>;

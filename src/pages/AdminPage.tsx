@@ -245,7 +245,7 @@ const TOP_LEVEL_LABELS: Record<string, string> = {
   penalties: "進階調參",
   shift_restrictions: "班別限制",
   forbidden_pairs: "王不見王",
-  forbidden_date_pairs: "日期版王不見王",
+  forbidden_date_pairs: "日期互斥",
   shifts: "班別設定",
   extra_off_this_cycle: "多餘 OFF 分配",
   prev_cycle_counts: "上週期 DEN 計數",
@@ -443,7 +443,7 @@ export default function AdminPage() {
   }, [tab]);
   const [pairModalOpen, setPairModalOpen] = useState(false);
   const [pairDraft, setPairDraft] = useState<ForbiddenPair[]>([]);
-  // Feature #5 日期版王不見王:兩組日期的 OFF 總和 ≤ 兩組相加/2
+  // Feature #5 日期互斥:兩組日期的 OFF 總和 ≤ 兩組相加/2
   interface ForbiddenDatePair { dates_a: string[]; dates_b: string[]; nurse_uids?: string[]; label?: string; }
   const [forbiddenDatePairs, setForbiddenDatePairs] = useState<ForbiddenDatePair[]>([]);
   const [datePairModalOpen, setDatePairModalOpen] = useState(false);
@@ -2645,7 +2645,7 @@ export default function AdminPage() {
                   background: shiftRestrictions.length > 0 ? "#7c3aed" : "#fff",
                   color: shiftRestrictions.length > 0 ? "#fff" : "#7c3aed",
                   borderColor:"#c4b5fd" }}>
-                ✦ 班別限制{shiftRestrictions.length > 0 ? `(${shiftRestrictions.length})` : ""}
+                班別限制{shiftRestrictions.length > 0 ? `(${shiftRestrictions.length})` : ""}
               </button>
               <button
                 onClick={() => {
@@ -2661,7 +2661,7 @@ export default function AdminPage() {
                   background: forbiddenPairs.length > 0 ? "#dc2626" : "#fff",
                   color: forbiddenPairs.length > 0 ? "#fff" : "#dc2626",
                   borderColor:"#fca5a5" }}>
-                ⚔ 王不見王{forbiddenPairs.length > 0 ? `(${forbiddenPairs.length})` : ""}
+                王不見王{forbiddenPairs.length > 0 ? `(${forbiddenPairs.length})` : ""}
               </button>
               <button
                 onClick={() => {
@@ -2672,12 +2672,12 @@ export default function AdminPage() {
                   setDatePairDraft(base);
                   setDatePairModalOpen(true);
                 }}
-                title="日期版王不見王:兩組日期 A/B 的 OFF 總和 ≤ 兩組相加/2(例:12/24+25 vs 12/31+1/1,總 OFF ≤ 2)。全體或指定護理師。"
+                title="日期互斥:兩組日期 A/B 的 OFF 總和 ≤ 兩組相加/2(例:12/24+25 vs 12/31+1/1,總 OFF ≤ 2)。全體或指定護理師。"
                 style={{ padding:"4px 10px", borderRadius:6, border:"1px solid", cursor:"pointer", fontSize:12, fontWeight:600,
                   background: forbiddenDatePairs.length > 0 ? "#b45309" : "#fff",
                   color: forbiddenDatePairs.length > 0 ? "#fff" : "#b45309",
                   borderColor:"#fcd34d" }}>
-                🗓 日期版王不見王{forbiddenDatePairs.length > 0 ? `(${forbiddenDatePairs.length})` : ""}
+                日期互斥{forbiddenDatePairs.length > 0 ? `(${forbiddenDatePairs.length})` : ""}
               </button>
               {ctrlSelected.size > 0 && (
                 <div style={{ display:"flex", alignItems:"center", gap:6 }}>
@@ -6465,7 +6465,7 @@ export default function AdminPage() {
             <div onClick={(e) => e.stopPropagation()}
               style={{ background:"#fff", borderRadius:12, padding:20, maxWidth:560, width:"100%", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,.2)" }}>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
-                <div style={{ fontSize:17, fontWeight:700, color:"#dc2626" }}>⚔ 王不見王</div>
+                <div style={{ fontSize:17, fontWeight:700, color:"#dc2626" }}>王不見王</div>
                 <button onClick={() => setPairModalOpen(false)}
                   style={{ padding:"4px 10px", borderRadius:6, background:"transparent", border:"1px solid #e5e7eb", cursor:"pointer", color:"#6b7280", fontSize:13 }}>✕ 關閉</button>
               </div>
@@ -6535,7 +6535,7 @@ export default function AdminPage() {
         );
       })()}
 
-      {/* ── Feature #5 日期版王不見王 Modal */}
+      {/* ── Feature #5 日期互斥 Modal */}
       {datePairModalOpen && (() => {
         // 有效列定義:A/B 兩邊各至少一個日期(重複移除),互不重疊
         const normalizeRow = (row: ForbiddenDatePair): ForbiddenDatePair => ({
@@ -6557,7 +6557,7 @@ export default function AdminPage() {
           setDatePairModalOpen(false);
           try {
             await api.post("/rules", { rules: { forbidden_date_pairs: payload } });
-            showToast(`✓ 已儲存 ${payload.length} 條日期版王不見王`);
+            showToast(`✓ 已儲存 ${payload.length} 條日期互斥`);
           } catch (err: any) {
             showToast(`✗ 儲存失敗:${err.response?.data?.detail ?? err.message}`, false);
           }
@@ -6589,7 +6589,7 @@ export default function AdminPage() {
             <div onClick={(e) => e.stopPropagation()}
               style={{ background:"#fff", borderRadius:12, padding:20, maxWidth:720, width:"100%", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,.2)" }}>
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
-                <div style={{ fontSize:17, fontWeight:700, color:"#b45309" }}>🗓 日期版王不見王</div>
+                <div style={{ fontSize:17, fontWeight:700, color:"#b45309" }}>日期互斥</div>
                 <button onClick={() => setDatePairModalOpen(false)}
                   style={{ padding:"4px 10px", borderRadius:6, background:"transparent", border:"1px solid #e5e7eb", cursor:"pointer", color:"#6b7280", fontSize:13 }}>✕ 關閉</button>
               </div>
@@ -6776,7 +6776,7 @@ export default function AdminPage() {
               style={{ background:"#fff", borderRadius:12, padding:20, maxWidth:780, width:"100%", maxHeight:"90vh", overflowY:"auto", boxShadow:"0 10px 40px rgba(0,0,0,.2)" }}
             >
               <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
-                <div style={{ fontSize:17, fontWeight:700, color:"#7c3aed" }}>✦ 班別限制</div>
+                <div style={{ fontSize:17, fontWeight:700, color:"#7c3aed" }}>班別限制</div>
                 <button onClick={() => setRestrictModalOpen(false)}
                   style={{ padding:"4px 10px", borderRadius:6, background:"transparent", border:"1px solid #e5e7eb", cursor:"pointer", color:"#6b7280", fontSize:13 }}>✕ 關閉</button>
               </div>

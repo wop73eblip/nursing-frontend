@@ -6186,15 +6186,28 @@ export default function AdminPage() {
                                   rows.push({ label: labelForRuleChange(c.key), before: c.before, after: c.after, isScalar: false });
                                 }
                               }
-                              const shown = rows.slice(0, 3);
-                              const extra = rows.length - shown.length;
+                              // >10 條:只顯示「共改 N 條,點展開」計數,點了彈 toast 看全部
+                              // 1-10 條:直接秀最多 5 條,超過部分「+N 項 (點看全部)」
+                              const SHOW_LIMIT = 5;
+                              const COUNT_ONLY_THRESHOLD = 10;
                               const fullText = rows.map(r => `${r.label}: ${fmtRuleVal(r.before)} → ${fmtRuleVal(r.after)}`).join("\n");
+                              const openFull = () => showToast(fullText.length > 800 ? fullText.slice(0, 800) + "…(其餘已截)" : fullText);
+                              if (rows.length > COUNT_ONLY_THRESHOLD) {
+                                return (
+                                  <div style={{ fontSize:12, color:"#9333ea", cursor:"pointer", fontWeight:600 }}
+                                    title={fullText} onClick={openFull}>
+                                    共改 {rows.length} 條,點展開
+                                  </div>
+                                );
+                              }
+                              const shown = rows.slice(0, SHOW_LIMIT);
+                              const extra = rows.length - shown.length;
                               return (
                                 <div style={{ fontSize:11, color:"#4f46e5", lineHeight:1.5, cursor:"pointer" }}
                                   title={fullText}
-                                  onClick={() => { if (extra > 0 || rows.length > 0) showToast(fullText.length > 500 ? fullText.slice(0, 500) + "…(其餘見 tooltip)" : fullText); }}>
+                                  onClick={() => { if (extra > 0) openFull(); }}>
                                   {shown.map((r, i) => (
-                                    <div key={i} style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                                    <div key={i} style={{ wordBreak:"break-all", whiteSpace:"normal" }}>
                                       <b style={{ fontWeight:600 }}>{r.label}</b>
                                       {r.isScalar
                                         ? <>: <span style={{ color:"#dc2626" }}>{fmtRuleVal(r.before)}</span> → <span style={{ color:"#059669" }}>{fmtRuleVal(r.after)}</span></>

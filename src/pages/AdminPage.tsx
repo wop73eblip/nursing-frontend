@@ -536,6 +536,13 @@ export default function AdminPage() {
   const [penaltyForm, setPenaltyForm] = useState<Record<string, number>>({});
   // 進階調參 tip 展開狀態(手機沒有 hover,改用點 ℹ 開合);記錄哪些 key 展開
   const [tipOpen, setTipOpen] = useState<Set<string>>(new Set());
+  // 排班規則子分頁 (basic=基本 / leave=休假與連班 / advanced=進階調參)
+  const [rulesSubTab, setRulesSubTab] = useState<"basic" | "leave" | "advanced">("basic");
+  // 進階調參 搜尋 + 分類 chip
+  const [advSearch, setAdvSearch] = useState<string>("");
+  const [advCat, setAdvCat] = useState<string>("all");
+  // 懲罰值已儲存快照 — 做 dirty indicator 比對用
+  const [savedPenalty, setSavedPenalty] = useState<Record<string, number>>({});
   // 一鍵生成的取消機制：abortRef 中止當下正在跑的 axios,cancelRef flag 讓迴圈到下個 profile 前就 break
   const genAbortRef = useRef<AbortController | null>(null);
   const genCanceledRef = useRef(false);
@@ -1233,7 +1240,7 @@ export default function AdminPage() {
         });
       }
       if (r.ratio) setRatioForm(prev => ({ ...prev, ...r.ratio }));
-      if (r.penalties) setPenaltyForm(r.penalties);
+      if (r.penalties) { setPenaltyForm(r.penalties); setSavedPenalty(r.penalties); }
       if (r.ratio_overrides) setRatioOverrides(r.ratio_overrides);
       if (r.prev_cycle_counts) setPrevCycleCounts(r.prev_cycle_counts);
       if (r.shift_restrictions && Array.isArray(r.shift_restrictions)) setShiftRestrictions(r.shift_restrictions);
@@ -1667,6 +1674,7 @@ export default function AdminPage() {
       }
       await api.post("/rules", { rules: payload });
       if (scope === "all") setSavedRules(rulesForm);   // 僅 all 情境更新一鍵生成頁籤的快照
+      if (scope === "all" || scope === "penalties") setSavedPenalty(penaltyForm);
       showToast(scope === "penalties" ? "✓ 進階調參已儲存" : scope === "ratio" ? "✓ 輪班比例已儲存" : "✓ 排班規則已儲存");
     } catch (err: any) {
       showToast(`✗ ${err.response?.data?.detail ?? err.message ?? "儲存失敗"}`, false);
@@ -3457,9 +3465,39 @@ export default function AdminPage() {
 
             {/* 休假與人數 */}
             <div className="card">
-              <div className="card-head"><div style={{ fontSize:16, fontWeight:700 }}>排班規則設定</div></div>
+              <div className="card-head" style={{ padding:0, borderBottom:"none", display:"block" }}>
+                <div style={{ padding:"12px 16px 4px" }}>
+                  <div style={{ fontSize:16, fontWeight:700 }}>排班規則設定</div>
+                </div>
+                <div style={{ display:"flex", borderBottom:"1px solid #e5e7eb", padding:"0 16px", background:"#fafafa", overflowX:"auto" }}>
+                  {(() => {
+                    const rulesDirty = JSON.stringify(rulesForm) !== JSON.stringify(savedRules);
+                    const penaltyDirty = JSON.stringify(penaltyForm) !== JSON.stringify(savedPenalty);
+                    const tabs: Array<{ key:"basic"|"leave"|"advanced"; label:string; dirty:boolean }> = [
+                      { key:"basic", label:"⚙ 基本", dirty: rulesDirty },
+                      { key:"leave", label:"🌴 休假與連班", dirty: rulesDirty },
+                    ];
+                    if (isSuperAdmin) tabs.push({ key:"advanced", label:"🔧 進階調參", dirty: penaltyDirty });
+                    return tabs.map(t => (
+                      <div key={t.key} onClick={() => setRulesSubTab(t.key)}
+                        style={{
+                          padding:"10px 16px", fontSize:13, cursor:"pointer", whiteSpace:"nowrap",
+                          borderBottom:`2px solid ${rulesSubTab === t.key ? "#2563eb" : "transparent"}`,
+                          color: rulesSubTab === t.key ? "#2563eb" : "#6b7280",
+                          fontWeight: rulesSubTab === t.key ? 700 : 500,
+                          background: rulesSubTab === t.key ? "#eff6ff" : "transparent",
+                          display:"flex", alignItems:"center", gap:6,
+                        }}>
+                        <span>{t.label}</span>
+                        {t.dirty && <span title="有未儲存變更" style={{ width:6, height:6, borderRadius:"50%", background:"#f59e0b", display:"inline-block" }} />}
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
               <div className="card-body">
                 <div className="fl">
+                  {rulesSubTab === "basic" && <>
 
                   <div className="setting-section">
                     <div className="setting-title">🌴 預班上限（天）</div>
@@ -3542,102 +3580,37 @@ export default function AdminPage() {
                     )}
                   </div>
 
-                  <div className="setting-section">
-                    <div className="setting-title">📊 連班限制</div>
-                    <div style={{ maxWidth:280, marginBottom:14 }}>
-                      <label className="flabel">連續上班天數上限（天，跨週累計不歸零）</label>
-                      <NumInput className="finput" min={1} max={14} value={rulesForm.max_consecutive_work}
-                        onChange={n => setRulesForm(p=>({...p,max_consecutive_work:n}))} />
-                    </div>
-                    <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.lock_first_day}
-                          onChange={e => setRulesForm(p=>({...p,lock_first_day:e.target.checked}))} />
-                        <span style={{ fontSize:13 }}>第一天鎖定（參考前期最後7天的班別延伸）</span>
-                      </label>
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.include_la_in_consec}
-                          onChange={e => setRulesForm(p=>({...p,include_la_in_consec:e.target.checked}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>連續計算時把 LA(V/員/喪等)也算入</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>
-                            啟用後:連續「D/E/N/行政 + V/員/喪/延休/補休/調移」≤ 設定值,只有真 OFF/半 才斷開。
-                            例:V V V V V V V 違規;OFF V V V V V OFF 可。
-                            <b style={{ color:"#dc2626" }}>⚠ 會讓 solver 變慢較明顯,預填 LA 多時可能 timeout。</b>
-                          </span>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
+                  </>}
 
-                  <div className="setting-section">
-                    <div className="setting-title">🌴 休假規則</div>
-                    <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
-
-                      {/* 規則5：首個週末 */}
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.restrict_first_weekend}
-                          onChange={e => setRulesForm(p=>({...p,restrict_first_weekend:e.target.checked}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>限制首個週末連休（護理師預班）</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>全職護理師預班時，不可將週期第一個週六、週日同時預成 OFF（只算 OFF、半職不受限）。自動排班不受此限。</span>
-                        </div>
-                      </label>
-
-                      {/* 規則8：一例一休 */}
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.one_in_seven}
-                          onChange={e => setRulesForm(p=>({...p,one_in_seven:e.target.checked}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>一例一休（每週至少 2 天休假）</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>硬規則：每週至少安排 2 天休假。人力或預班湊不出時，一鍵生成會失敗（非扣分），可取消勾選改為不強制</span>
-                        </div>
-                      </label>
-
-                      {/* 固定班偏離 */}
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.allow_fixed_deviation}
-                          onChange={e => setRulesForm(p=>({...p,allow_fixed_deviation:e.target.checked}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>允許固定班偏離（最多 2 格）</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>勾選：固定班（固定D/E/N）在人力缺口時最多可偏離 2 格到其他班別。取消勾選：固定班完全不可偏離、只排該班（湊不出時會生成失敗）。註：公平優先版一律不可偏離。</span>
-                        </div>
-                      </label>
-
-                      {/* H18 應休優先 */}
-                      <label className="fcheck">
-                        <input type="checkbox" checked={rulesForm.off_priority ?? true}
-                          onChange={e => setRulesForm(p=>({...p,off_priority:e.target.checked}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>應休優先（公平休假）</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>硬規則：若有任何人未達應休天數，則所有人不可超過應休天數。先確保每人拿到應休，才考慮多餘 OFF 分配。全職半職皆套用；V/員/喪等 LEAVE_ADJUST 不算入。可能讓 smooth 版換班變多（H18 硬約束會搶走換班順度的優化空間）</span>
-                        </div>
-                      </label>
-
-                      {/* 應休縮減公平硬約束(方案 C) */}
-                      <label className="fcheck">
-                        <input type="checkbox"
-                          checked={Number(penaltyForm["SLACK_SPREAD_HARD_CAP"] ?? 0) > 0}
-                          onChange={e => setPenaltyForm(p => ({...p, SLACK_SPREAD_HARD_CAP: e.target.checked ? 1 : 0}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>人力不足時平均少放(所有人 slack 差 ≤ 1 天,硬性)</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:當人力不足需縮減應休時,強制大家縮減天數最多差 1(如半職少 2 → 全職也各分擔 1)。能確保「少放的負擔平均分攤」;人力吃緊過頭可能 INFEASIBLE,此時取消勾選讓 solver 集中縮減某幾人。default 關</span>
-                        </div>
-                      </label>
-
-                      {/* over 公平硬約束:鏡像 slack 版,排除多餘 OFF 名單人 */}
-                      <label className="fcheck">
-                        <input type="checkbox"
-                          checked={Number(penaltyForm["OVER_SPREAD_HARD_CAP"] ?? 0) > 0}
-                          onChange={e => setPenaltyForm(p => ({...p, OVER_SPREAD_HARD_CAP: e.target.checked ? 1 : 0}))} />
-                        <div>
-                          <span style={{ fontSize:13 }}>人力過剩時平均多放(所有人 over 差 ≤ 1 天,硬性;多餘 OFF 名單除外)</span><br />
-                          <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:當人力過剩有多餘 OFF 時,強制大家超休天數最多差 1(避免一人獨拿多 OFF、其他人剛好應休)。「🎁 多餘 OFF 分配」名單內的人不受此規則限制,仍可集中多拿。離職者排除。default 關</span>
-                        </div>
-                      </label>
-
-                      {/* 規則6/7：連續休假 + 每週上限（手機自動變成單欄堆疊,避免 label 換行） */}
-                      <div className="frow" style={{ marginTop:4 }}>
+                  {rulesSubTab === "leave" && <>
+                    {/* ── 連班限制 group (紅邊) */}
+                    <div style={{ borderLeft:"3px solid #fecaca", paddingLeft:12, marginBottom:14 }}>
+                      <div style={{ fontSize:12, fontWeight:700, color:"#dc2626", marginBottom:8 }}>📊 連班限制</div>
+                      <div style={{ maxWidth:280, marginBottom:14 }}>
+                        <label className="flabel">連續上班天數上限（天，跨週累計不歸零）</label>
+                        <NumInput className="finput" min={1} max={14} value={rulesForm.max_consecutive_work}
+                          onChange={n => setRulesForm(p=>({...p,max_consecutive_work:n}))} />
+                      </div>
+                      <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.lock_first_day}
+                            onChange={e => setRulesForm(p=>({...p,lock_first_day:e.target.checked}))} />
+                          <span style={{ fontSize:13 }}>第一天鎖定（參考前期最後7天的班別延伸）</span>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.include_la_in_consec}
+                            onChange={e => setRulesForm(p=>({...p,include_la_in_consec:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>連續計算時把 LA(V/員/喪等)也算入</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>
+                              啟用後:連續「D/E/N/行政 + V/員/喪/延休/補休/調移」≤ 設定值,只有真 OFF/半 才斷開。
+                              例:V V V V V V V 違規;OFF V V V V V OFF 可。
+                              <b style={{ color:"#dc2626" }}>⚠ 會讓 solver 變慢較明顯,預填 LA 多時可能 timeout。</b>
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+                      <div className="frow" style={{ marginTop:14 }}>
                         <div>
                           <label className="flabel">自動休連續上限（天）</label>
                           <NumInput className="finput" min={1} max={7} value={rulesForm.weekly_max_off_auto}
@@ -3652,10 +3625,76 @@ export default function AdminPage() {
                         </div>
                       </div>
                     </div>
-                  </div>
+
+                    {/* ── 休假公平 group (黃邊) */}
+                    <div style={{ borderLeft:"3px solid #fde68a", paddingLeft:12, marginBottom:14 }}>
+                      <div style={{ fontSize:12, fontWeight:700, color:"#b45309", marginBottom:8 }}>🌴 休假公平</div>
+                      <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.restrict_first_weekend}
+                            onChange={e => setRulesForm(p=>({...p,restrict_first_weekend:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>限制首個週末連休（護理師預班）</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>全職護理師預班時，不可將週期第一個週六、週日同時預成 OFF（只算 OFF、半職不受限）。自動排班不受此限。</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.one_in_seven}
+                            onChange={e => setRulesForm(p=>({...p,one_in_seven:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>一例一休（每週至少 2 天休假）</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則：每週至少安排 2 天休假。人力或預班湊不出時，一鍵生成會失敗（非扣分），可取消勾選改為不強制</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.allow_fixed_deviation}
+                            onChange={e => setRulesForm(p=>({...p,allow_fixed_deviation:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>允許固定班偏離（最多 2 格）</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>勾選：固定班（固定D/E/N）在人力缺口時最多可偏離 2 格到其他班別。取消勾選：固定班完全不可偏離、只排該班（湊不出時會生成失敗）。註：公平優先版一律不可偏離。</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.off_priority ?? true}
+                            onChange={e => setRulesForm(p=>({...p,off_priority:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>應休優先（公平休假）</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則：若有任何人未達應休天數，則所有人不可超過應休天數。先確保每人拿到應休，才考慮多餘 OFF 分配。全職半職皆套用；V/員/喪等 LEAVE_ADJUST 不算入。可能讓 smooth 版換班變多（H18 硬約束會搶走換班順度的優化空間）</span>
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* ── 公平硬約束 group (紫邊,進階) */}
+                    <div style={{ borderLeft:"3px solid #c7d2fe", paddingLeft:12, marginBottom:14 }}>
+                      <div style={{ fontSize:12, fontWeight:700, color:"#4f46e5", marginBottom:8 }}>
+                        ⚖ 公平硬約束 <span style={{ fontSize:10, color:"#94a3b8", marginLeft:6, fontWeight:400 }}>進階,default 關</span>
+                      </div>
+                      <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+                        <label className="fcheck">
+                          <input type="checkbox"
+                            checked={Number(penaltyForm["SLACK_SPREAD_HARD_CAP"] ?? 0) > 0}
+                            onChange={e => setPenaltyForm(p => ({...p, SLACK_SPREAD_HARD_CAP: e.target.checked ? 1 : 0}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>人力不足時平均少放(所有人 slack 差 ≤ 1 天,硬性)</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:當人力不足需縮減應休時,強制大家縮減天數最多差 1(如半職少 2 → 全職也各分擔 1)。能確保「少放的負擔平均分攤」;人力吃緊過頭可能 INFEASIBLE,此時取消勾選讓 solver 集中縮減某幾人。default 關</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox"
+                            checked={Number(penaltyForm["OVER_SPREAD_HARD_CAP"] ?? 0) > 0}
+                            onChange={e => setPenaltyForm(p => ({...p, OVER_SPREAD_HARD_CAP: e.target.checked ? 1 : 0}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>人力過剩時平均多放(所有人 over 差 ≤ 1 天,硬性;多餘 OFF 名單除外)</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:當人力過剩有多餘 OFF 時,強制大家超休天數最多差 1(避免一人獨拿多 OFF、其他人剛好應休)。「🎁 多餘 OFF 分配」名單內的人不受此規則限制,仍可集中多拿。離職者排除。default 關</span>
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+                  </>}
 
                   {/* ── ⚙ 進階調參(懲罰值) — 僅 superadmin 可見(存進 rules.penalties 影響所有人排班,權限收緊) */}
-                  {isSuperAdmin && (() => {
+                  {rulesSubTab === "advanced" && isSuperAdmin && (() => {
                     type PenMeta = { key: string; label: string; def: number; min: number; max: number; step?: number; cat: string; tip: string };
                     const PENALTY_META: PenMeta[] = [
                       { key:"EXCESS_SWITCH_PENALTY",  label:"S1 多餘換班",       def:1500, min:0, max:20000, cat:"S1 順班",     tip:"S1:輪班超過必要換班數的每次罰。拉高 → 班表更整齊、少換班,代價可能孤立日增加" },
@@ -3708,50 +3747,80 @@ export default function AdminPage() {
                       MAIN_SOLVE_SECONDS: 180,
                     };
                     const cats = Array.from(new Set(PENALTY_META.map(m => m.cat)));
+                    const q = advSearch.trim().toLowerCase();
+                    const filtered = PENALTY_META.filter(m => {
+                      if (advCat !== "all" && m.cat !== advCat) return false;
+                      if (!q) return true;
+                      return m.label.toLowerCase().includes(q)
+                        || m.key.toLowerCase().includes(q)
+                        || m.tip.toLowerCase().includes(q)
+                        || m.cat.toLowerCase().includes(q);
+                    });
                     return (
-                      <details style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:10, padding:"10px 14px" }}>
-                        <summary style={{ cursor:"pointer", fontWeight:700, color:"#334155", fontSize:14 }}>
-                          ⚙ 進階調參(懲罰值)　<span style={{ color:"#94a3b8", fontWeight:500, fontSize:12 }}>一般不需調;本區塊有獨立儲存按鈕</span>
-                        </summary>
-                        <div style={{ marginTop:12, display:"flex", flexDirection:"column", gap:14 }}>
-                          {/* 預設方案按鈕列 */}
-                          <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+                      <div style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:10, padding:"12px 14px" }}>
+                        <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                          {/* 搜尋 + 預設方案 */}
+                          <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+                            <input
+                              placeholder="🔍 搜尋規則名、代號、說明…"
+                              value={advSearch}
+                              onChange={e => setAdvSearch(e.target.value)}
+                              style={{ flex:1, minWidth:180, border:"1px solid #e5e7eb", borderRadius:6, padding:"6px 10px", fontSize:13, fontFamily:"inherit", background:"#fff" }}
+                            />
                             <button className="btn btn-sm" style={{ background:"#2563eb", color:"#fff" }}
-                              onClick={() => setPenaltyForm(PRESET_ALPHA)}>套用 α 方案</button>
+                              onClick={() => setPenaltyForm(PRESET_ALPHA)} title="EXCESS 5000 / SMOOTH_MULT 1.5 / DIST 500 / SOLVE 180s">套用 α 方案</button>
                             <button className="btn btn-sm btn-gray"
-                              onClick={() => setPenaltyForm({})}>全部重置為原廠預設</button>
-                            <span style={{ fontSize:11, color:"#9ca3af", alignSelf:"center", marginLeft:6 }}>
-                              α = EXCESS 5000 / SMOOTH_MULT 1.5 / DIST 500 / SOLVE 180s(順班拉高、fair 比例修 bug)
-                            </span>
+                              onClick={() => setPenaltyForm({})}>全部重置</button>
                           </div>
-                          {cats.map(cat => (
-                            <div key={cat}>
-                              <div style={{ fontSize:12, fontWeight:700, color:"#64748b", marginBottom:6, borderBottom:"1px dashed #cbd5e1", paddingBottom:3 }}>
-                                {cat}
-                              </div>
-                              <div style={{ display:"grid", gridTemplateColumns:"1fr 90px 100px auto", gap:8, alignItems:"center", fontSize:13 }}>
-                                {PENALTY_META.filter(m => m.cat === cat).map(m => {
-                                  const v = penaltyForm[m.key];
-                                  return (
-                                    <Fragment key={m.key}>
-                                      <label title={m.tip} style={{ color:"#374151", display:"flex", alignItems:"center", gap:4, flexWrap:"wrap" }}>
-                                        <span>{m.label}</span>
-                                        <span style={{ fontSize:10, color:"#94a3b8" }}>({m.key})</span>
-                                        <button
-                                          type="button"
-                                          onClick={() => setTipOpen(p => {
-                                            const n = new Set(p);
-                                            if (n.has(m.key)) n.delete(m.key); else n.add(m.key);
-                                            return n;
-                                          })}
-                                          title={m.tip}
-                                          aria-label="說明"
-                                          style={{ background:"transparent", border:"1px solid #c7d2fe", cursor:"pointer", padding:"0 6px", color:"#4f46e5", fontSize:11, lineHeight:"16px", borderRadius:999, marginLeft:2 }}
-                                        >ℹ 說明</button>
-                                      </label>
+                          {/* 分類 chip */}
+                          <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                            {([["all","全部"] as [string, string]].concat(cats.map(c => [c, c] as [string, string]))).map(([val, label]) => {
+                              const active = advCat === val;
+                              const count = val === "all" ? PENALTY_META.length : PENALTY_META.filter(m => m.cat === val).length;
+                              return (
+                                <span key={val} onClick={() => setAdvCat(val)} style={{
+                                  fontSize:11, padding:"3px 10px", borderRadius:999,
+                                  border:`1px solid ${active ? "#2563eb" : "#e5e7eb"}`,
+                                  background: active ? "#2563eb" : "#fff",
+                                  color: active ? "#fff" : "#6b7280",
+                                  cursor:"pointer", userSelect:"none", whiteSpace:"nowrap",
+                                }}>{label} <span style={{ opacity:0.7, marginLeft:3 }}>{count}</span></span>
+                              );
+                            })}
+                          </div>
+                          {/* 列表 */}
+                          {filtered.length === 0 ? (
+                            <div style={{ padding:20, textAlign:"center", color:"#9ca3af", fontSize:13 }}>
+                              沒有符合條件的項目
+                            </div>
+                          ) : (
+                            <div>
+                              {filtered.map(m => {
+                                const v = penaltyForm[m.key];
+                                const isOverride = v !== undefined && v !== null && Number(v) !== m.def;
+                                const codeMatch = m.label.match(/^([HSLR]\d+)\s+(.*)$/);
+                                const code = codeMatch?.[1] || "";
+                                const text = codeMatch?.[2] || m.label;
+                                const isHard = code.startsWith("H");
+                                return (
+                                  <Fragment key={m.key}>
+                                    <div style={{ display:"grid", gridTemplateColumns:"1fr 90px 60px", gap:10, padding:"8px 2px", borderBottom:"1px solid #f1f5f9", alignItems:"center" }}>
+                                      <div>
+                                        <div style={{ fontSize:13, fontWeight:500, color:"#1f2937" }}>{text}</div>
+                                        <div style={{ fontSize:10, color:"#94a3b8", marginTop:2, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                                          {code && (
+                                            <span style={{ background: isHard ? "#fee2e2" : "#eef2ff", color: isHard ? "#991b1b" : "#4f46e5", padding:"1px 5px", borderRadius:3, fontFamily:"monospace", fontSize:10 }}>{code}</span>
+                                          )}
+                                          <span style={{ fontFamily:"monospace" }}>{m.key}</span>
+                                          <span>預設 {m.def}</span>
+                                          <button type="button" aria-label="說明" title={m.tip}
+                                            onClick={() => setTipOpen(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; })}
+                                            style={{ background:"transparent", border:"1px solid #c7d2fe", cursor:"pointer", padding:"0 6px", color:"#4f46e5", fontSize:10, lineHeight:"14px", borderRadius:999 }}
+                                          >ℹ</button>
+                                        </div>
+                                      </div>
                                       <input
                                         type="number"
-                                        className="finput finput-sm"
                                         value={v ?? ""}
                                         placeholder={String(m.def)}
                                         min={m.min}
@@ -3764,9 +3833,8 @@ export default function AdminPage() {
                                             return { ...p, [m.key]: Number(s) };
                                           });
                                         }}
-                                        style={{ textAlign:"right" }}
+                                        style={{ width:"100%", border:`1px solid ${isOverride ? "#fde68a" : "#e5e7eb"}`, background: isOverride ? "#fef3c7" : "#fff", borderRadius:5, padding:"4px 6px", fontSize:12, textAlign:"right", fontFamily:"inherit" }}
                                       />
-                                      <span style={{ fontSize:11, color:"#94a3b8" }}>預設 {m.def}</span>
                                       <button
                                         type="button"
                                         className="btn btn-sm btn-gray"
@@ -3774,48 +3842,64 @@ export default function AdminPage() {
                                         onClick={() => setPenaltyForm(p => { const { [m.key]:_, ...rest } = p; return rest; })}
                                         title="清除此欄位使用預設值"
                                       >重置</button>
-                                      {tipOpen.has(m.key) && (
-                                        <div style={{ gridColumn:"1 / -1", fontSize:12, color:"#334155", background:"#eff6ff", border:"1px solid #bfdbfe", padding:"8px 12px", borderRadius:6, lineHeight:1.6, marginBottom:4 }}>
-                                          {m.tip}
-                                        </div>
-                                      )}
-                                    </Fragment>
-                                  );
-                                })}
-                              </div>
+                                    </div>
+                                    {tipOpen.has(m.key) && (
+                                      <div style={{ fontSize:12, color:"#334155", background:"#eff6ff", border:"1px solid #bfdbfe", padding:"8px 12px", borderRadius:6, lineHeight:1.6, margin:"4px 0 8px" }}>
+                                        {m.tip}
+                                      </div>
+                                    )}
+                                  </Fragment>
+                                );
+                              })}
                             </div>
-                          ))}
+                          )}
                           <div style={{ fontSize:11, color:"#64748b", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, padding:"6px 10px" }}>
-                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。<b>調完按下方獨立的「💾 儲存進階調參」按鈕即生效,不用動主規則儲存。</b>
-                          </div>
-                          {/* Feature #3:進階調參獨立儲存按鈕 — 只送 penalties,不動其他規則區塊 */}
-                          <div style={{ display:"flex", gap:10, alignItems:"center", borderTop:"1px solid #e2e8f0", paddingTop:12 }}>
-                            <button
-                              className="btn btn-primary"
-                              style={{ background:"#6366f1", borderColor:"#6366f1", opacity: savingRules === "penalties" ? 0.6 : 1 }}
-                              disabled={savingRules !== null}
-                              onClick={() => saveSchedulingRules("penalties")}
-                            >
-                              {savingRules === "penalties" ? "儲存中…" : "💾 儲存進階調參"}
-                            </button>
-                            <span style={{ fontSize:11, color:"#94a3b8" }}>
-                              只存懲罰值,不影響規則/比例區塊。
-                            </span>
+                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。黃底=個人覆蓋值(非預設)。代號紅底=硬規則(H*),紫底=軟規則(S*/L*/R*)。
                           </div>
                         </div>
-                      </details>
+                      </div>
                     );
                   })()}
 
-                  <button
-                    className="btn btn-primary"
-                    style={{ alignSelf:"flex-start", opacity: savingRules === "all" ? 0.6 : 1 }}
-                    disabled={savingRules !== null}
-                    onClick={() => saveSchedulingRules("all")}
-                  >
-                    {savingRules === "all" ? "儲存中…" : "儲存排班規則"}
-                  </button>
                 </div>
+                {/* ── sticky 底部儲存條 (隨當前子分頁切換按鈕) */}
+                {(() => {
+                  const rulesDirty = JSON.stringify(rulesForm) !== JSON.stringify(savedRules);
+                  const penaltyDirty = JSON.stringify(penaltyForm) !== JSON.stringify(savedPenalty);
+                  const inAdvanced = rulesSubTab === "advanced";
+                  const dirty = inAdvanced ? penaltyDirty : rulesDirty;
+                  return (
+                    <div style={{
+                      position:"sticky", bottom:0, background:"#fff",
+                      borderTop:"1px solid #e5e7eb", padding:"10px 16px",
+                      margin:"16px -16px -14px", display:"flex", gap:8,
+                      justifyContent:"flex-end", alignItems:"center", zIndex:1,
+                    }}>
+                      <div style={{ marginRight:"auto", fontSize:12, color: dirty ? "#f59e0b" : "#9ca3af", display:"flex", alignItems:"center", gap:4 }}>
+                        {dirty ? "● 有未儲存變更" : (inAdvanced ? "進階調參已儲存" : "排班規則已儲存")}
+                      </div>
+                      {inAdvanced ? (
+                        <button
+                          className="btn btn-primary"
+                          style={{ background:"#6366f1", borderColor:"#6366f1", opacity: savingRules === "penalties" ? 0.6 : 1 }}
+                          disabled={savingRules !== null || !penaltyDirty}
+                          onClick={() => saveSchedulingRules("penalties")}
+                        >
+                          {savingRules === "penalties" ? "儲存中…" : "💾 儲存進階調參"}
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-primary"
+                          style={{ opacity: savingRules === "all" ? 0.6 : 1 }}
+                          disabled={savingRules !== null || !rulesDirty}
+                          onClick={() => saveSchedulingRules("all")}
+                        >
+                          {savingRules === "all" ? "儲存中…" : "💾 儲存排班規則"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 

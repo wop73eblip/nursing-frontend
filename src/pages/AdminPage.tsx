@@ -237,6 +237,112 @@ function SwipeRangePopup({
   );
 }
 
+// ─── 規則變更日誌顯示用的中文標籤對照(與 PENALTY_META / rulesForm 同步維護)
+// 給操作紀錄那欄把 scheduling.daily_d / penalties.DIRECT_SWITCH_HARD_CAP 這類 raw key
+// 翻成「D 白班(人)」「沒休就換硬上限(H21)」人類看得懂的字。
+const TOP_LEVEL_LABELS: Record<string, string> = {
+  scheduling: "排班規則",
+  penalties: "進階調參",
+  shift_restrictions: "班別限制",
+  forbidden_pairs: "王不見王",
+  forbidden_date_pairs: "日期版王不見王",
+  shifts: "班別設定",
+  extra_off_this_cycle: "多餘 OFF 分配",
+  prev_cycle_counts: "上週期 DEN 計數",
+  ratio: "輪班比例",
+  ratio_overrides: "個別護理師比例覆蓋",
+  modules: "首頁模組",
+  login: "登入畫面設定",
+  terminated_users: "離職名單",
+  special_dates: "特殊日期人數覆蓋",
+};
+const SCHEDULING_LABELS: Record<string, string> = {
+  max_off_days: "預班上限(天)",
+  daily_d: "D 白班(人)",
+  daily_e: "E 小夜(人)",
+  daily_n: "N 大夜(人)",
+  special_dates: "特殊日期人數覆蓋",
+  max_consecutive_work: "連續上班天數上限",
+  include_la_in_consec: "連續計算含 LA",
+  weekly_max_two_shifts: "每週至多兩種班別",
+  lock_first_day: "第一天鎖定",
+  no_reverse_shift: "反向班禁止(硬)",
+  prefer_smooth: "盡量順班(軟)",
+  restrict_first_weekend: "限制首個週末連休",
+  weekly_max_off_auto: "自動休每週上限",
+  weekly_max_off_total: "連續 OFF 總上限",
+  one_in_seven: "一例一休(每週≥2天)",
+  allow_fixed_deviation: "允許固定班偏離",
+  off_priority: "應休優先(公平休假)",
+  fair_slack_hard: "人力不足平均少放(硬)",
+  fair_over_hard: "人力過剩平均多放(硬)",
+  notes: "備註",
+};
+const PENALTY_LABELS: Record<string, string> = {
+  EXCESS_SWITCH_PENALTY: "多餘換班(S1)",
+  DIRECT_SWITCH_PENALTY: "沒休就換(S1)",
+  DIRECT_SWITCH_HARD_CAP: "沒休就換硬上限(H21)",
+  REVERSE_SWITCH_PENALTY: "反向班換班(S1)",
+  DIST_PENALTY: "班次比例偏差(S4)",
+  RATIO_CAP_DAYS: "單週期比例硬上限(H13)",
+  RATIO_CAP_DAYS_DUAL: "雙週期加總比例目標(H14)",
+  H14_SOFT_PENALTY: "H14 超額每天罰",
+  SLACK_MAX_PER_NURSE: "每人少休上限(R2)",
+  SEG_HARD_CAP_2: "段數上限 輪班2種(H20)",
+  SEG_HARD_CAP_3: "段數上限 輪班DEN(H20)",
+  SKILL_SPREAD_PENALTY: "應休縮減公平(S5)",
+  ISOLATED_WORK_PENALTY: "孤立上班日(S2)",
+  HT_ISOLATED_MULT: "半職孤立日倍率(S2)",
+  ISOLATED_MAX_TOTAL: "全體孤立日總數硬上限",
+  ISO_MAX_PER_NURSE: "全職孤立日硬上限(H18)",
+  ISO_MAX_PER_NURSE_HT: "半職孤立日硬上限(H18)",
+  WEEKLY_OFF_OVER_PENALTY: "週 OFF 凸性(S7)",
+  FIX_PENALTY: "固定班偏離(S3)",
+  ULTRA_SHORT_BLOCK_PENALTY: "超短塊 1 天罰(S8)",
+  SHORT_BLOCK_PENALTY: "短塊 2 天罰(S8)",
+  MID_BLOCK_REWARD: "中塊 3-4 天獎勵(S9)",
+  LONG_BLOCK_PENALTY: "長塊 ≥5 天罰(S10)",
+  SEGMENT_PENALTY: "班種段數集中(S11)",
+  NO_LONG_OFF_PENALTY: "無長連休罰(S12)",
+  TWO_OFF_EXTRA_REWARD: "多連 2OFF 獎勵(H17)",
+  OVER_OFF_PENALTY_HALF: "半職超休罰(R2)",
+  OVER_OFF_PENALTY_FULL: "全職超休罰(R2)",
+  SLACK_PENALTY_HALF: "半職縮減應休罰(R2)",
+  SLACK_PENALTY_FULL: "全職縮減應休罰(R2)",
+  MENTOR_FOLLOW_PENALTY: "新人跟隨導師(S6)",
+  SMOOTH_SWITCH_MULT: "smooth 換班倍率",
+  FAIR_DIST_MULT: "fair 比例倍率",
+  MAIN_SOLVE_SECONDS: "求解時限(秒)",
+  MAIN_SOLVE_SECONDS_BALANCED: "balanced 求解秒數",
+  MAIN_SOLVE_SECONDS_SMOOTH: "smooth 求解秒數",
+  MAIN_SOLVE_SECONDS_FAIR: "fair 求解秒數",
+  MAIN_SOLVE_WORKERS: "求解 CPU 數",
+  LOCAL_RESOLVE_ENABLED: "局部 re-solve 開關",
+  LOCAL_RESOLVE_SECONDS: "局部 re-solve 時限",
+  LOCAL_RESOLVE_HOTSPOTS: "熱點護理師人數",
+  LOCAL_RESOLVE_MIN_GAP: "觸發 gap 閾值(%)",
+};
+
+// 把 before/after 值轉成讀得順的字(null/undefined→∅,bool→開/關,其餘 JSON)
+function fmtRuleVal(v: any): string {
+  if (v === null || v === undefined) return "∅";
+  if (v === true) return "開";
+  if (v === false) return "關";
+  if (typeof v === "number" || typeof v === "string") return String(v);
+  if (Array.isArray(v)) return `[${v.length} 項]`;
+  if (typeof v === "object") return `{${Object.keys(v).length} 欄}`;
+  return JSON.stringify(v);
+}
+
+// 把 top-level key + sub key 翻成中文標籤
+function labelForRuleChange(topKey: string, subKey?: string): string {
+  const topLabel = TOP_LEVEL_LABELS[topKey] || topKey;
+  if (!subKey) return topLabel;
+  if (topKey === "penalties") return PENALTY_LABELS[subKey] || subKey;
+  if (topKey === "scheduling") return SCHEDULING_LABELS[subKey] || subKey;
+  return `${topLabel}.${subKey}`;
+}
+
 // ─── 主頁面
 export default function AdminPage() {
   const user = getAuth()!;
@@ -6026,7 +6132,8 @@ export default function AdminPage() {
                               else                      m = { label:"編輯",   color:"#6b7280", desc:"設定或變更該日的班別內容(前後值相同,可能來自舊紀錄或無差異的覆寫)" };
                             } else if (log.action === "rule_change") {
                               const chs = (log as any).detail?.changes || [];
-                              m = { label:"⚙規則", color:"#6366f1", desc:`排班規則變更:${chs.length} 項 top-level key` };
+                              const subCount = chs.reduce((n:number, c:any) => n + (c.sub_changes?.length || 1), 0);
+                              m = { label:"⚙規則", color:"#6366f1", desc:`排班規則變更:共 ${subCount} 個欄位` };
                             } else if (log.action === "user_create") {
                               m = { label:"👤新增", color:"#2563eb", desc:"新增帳號" };
                             } else if (log.action === "user_update") {
@@ -6067,15 +6174,35 @@ export default function AdminPage() {
                             if (log.action === "rule_change") {
                               const chs = (log as any).detail?.changes || [];
                               if (!chs.length) return <span style={{ color:"#d1d5db" }}>—</span>;
+                              // 把每個 top-level change 展平成行 [{label, before, after, isScalar}]
+                              type Row = { label: string; before: any; after: any; isScalar: boolean };
+                              const rows: Row[] = [];
+                              for (const c of chs) {
+                                if (c.sub_changes && c.sub_changes.length) {
+                                  for (const s of c.sub_changes) {
+                                    rows.push({ label: labelForRuleChange(c.key, s.key), before: s.before, after: s.after, isScalar: true });
+                                  }
+                                } else {
+                                  rows.push({ label: labelForRuleChange(c.key), before: c.before, after: c.after, isScalar: false });
+                                }
+                              }
+                              const shown = rows.slice(0, 3);
+                              const extra = rows.length - shown.length;
+                              const fullText = rows.map(r => `${r.label}: ${fmtRuleVal(r.before)} → ${fmtRuleVal(r.after)}`).join("\n");
                               return (
-                                <span
-                                  style={{ fontSize:11, color:"#4f46e5", cursor:"help", textDecoration:"underline dotted", textUnderlineOffset:3 }}
-                                  title={chs.map((c:any) => c.sub_changes
-                                    ? `${c.key}: ${c.sub_changes.map((s:any) => `${s.key} ${JSON.stringify(s.before)}→${JSON.stringify(s.after)}`).join(", ")}`
-                                    : `${c.key}: ${JSON.stringify(c.before)}→${JSON.stringify(c.after)}`
-                                  ).join("\n")}
-                                  onClick={() => showToast(chs.map((c:any) => `${c.key}${c.sub_changes ? `(${c.sub_changes.length}項)` : ""}`).join(", "))}
-                                >{chs.slice(0,3).map((c:any) => c.key).join(" · ")}{chs.length > 3 ? ` +${chs.length-3}` : ""}</span>
+                                <div style={{ fontSize:11, color:"#4f46e5", lineHeight:1.5, cursor:"pointer" }}
+                                  title={fullText}
+                                  onClick={() => { if (extra > 0 || rows.length > 0) showToast(fullText.length > 500 ? fullText.slice(0, 500) + "…(其餘見 tooltip)" : fullText); }}>
+                                  {shown.map((r, i) => (
+                                    <div key={i} style={{ whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                                      <b style={{ fontWeight:600 }}>{r.label}</b>
+                                      {r.isScalar
+                                        ? <>: <span style={{ color:"#dc2626" }}>{fmtRuleVal(r.before)}</span> → <span style={{ color:"#059669" }}>{fmtRuleVal(r.after)}</span></>
+                                        : <span style={{ color:"#6b7280" }}>(整組更新)</span>}
+                                    </div>
+                                  ))}
+                                  {extra > 0 && <div style={{ color:"#9333ea", fontSize:10, marginTop:2 }}>+{extra} 項 (點看全部)</div>}
+                                </div>
                               );
                             }
                             if (log.action === "user_update") {

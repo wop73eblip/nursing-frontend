@@ -753,20 +753,13 @@ export default function AdminPage() {
       if (!row) return;
       const ths = Array.from(row.querySelectorAll("th"));
       if (!ths.length || ths[0].getBoundingClientRect().width === 0) return;
-      // 量測 thead + 所有 body 列,每欄取最大寬度(避免某些列有 半/新/行政 tag 撐大導致 sticky 用小值錯位)
-      const tbodyRows = row.parentElement?.parentElement?.querySelectorAll("tbody tr");
-      const widths = ths.map((th, i) => {
-        let maxW = th.getBoundingClientRect().width;
-        if (tbodyRows) {
-          tbodyRows.forEach(tr => {
-            const cell = (tr.children[i] as HTMLElement | undefined);
-            if (cell) {
-              const w = cell.getBoundingClientRect().width;
-              if (w > maxW) maxW = w;
-            }
-          });
-        }
-        return Math.round(maxW);
+      // 用「下一欄 left 減這欄 left」算寬度,保留小數,避免 Math.round 把某欄進位 1px 後面所有欄全部偏移。
+      // 同一張 table 的 thead 跟 body 共用欄寬,所以直接用 thead TH 的 left 邊緣即可。
+      const rects = ths.map(th => th.getBoundingClientRect());
+      const tableRight = row.getBoundingClientRect().right;
+      const widths = rects.map((r, i) => {
+        const nextLeft = i + 1 < rects.length ? rects[i + 1].left : tableRight;
+        return nextLeft - r.left;
       });
       setApColWidths(widths);
       const wrap = tableWrapRef.current;

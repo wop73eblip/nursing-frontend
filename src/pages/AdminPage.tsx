@@ -243,6 +243,18 @@ export default function AdminPage() {
   const isSuperAdmin = user.role === "superadmin";
   const isDual = user.role === "dual";
 
+  // 手機判定(≤768):給人力試算卡+個別比例覆蓋等排版用,resize 時自動更新
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width:768px)").matches
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width:768px)");
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   const [tab, setTab] = useState<Tab>("schedule");
   const [pendingTab, setPendingTab] = useState<Tab | null>(null);
   const [ym, setYm] = useState(dayjs().format("YYYY-MM"));
@@ -4014,6 +4026,61 @@ export default function AdminPage() {
                       <div style={{ padding:16, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center", fontSize:13, color:"#9ca3af", marginTop:6 }}>
                         尚無個別設定
                       </div>
+                    ) : isMobile ? (
+                      // 手機:一人一張卡,姓名/屬性/比例整齊分行,避免 table 擠爆
+                      <div style={{ marginTop:6, display:"flex", flexDirection:"column", gap:10 }}>
+                        {ratioOverrides.map((ov, idx) => {
+                          const nurse = users.find(u => u.uid === ov.nurse_uid);
+                          const nurseAttr = nurse?.attr ?? "";
+                          const availableKeys = attrShifts(nurseAttr);
+                          const takenUids = new Set(ratioOverrides.filter((_, i) => i !== idx).map(o => o.nurse_uid));
+                          const candidateNurses = nurseUsers.filter(u => isRotationAttr(u.attr) && !takenUids.has(u.uid));
+                          return (
+                            <div key={idx} style={{ background:"#fff", border:"1px solid #f3f4f6", borderRadius:10, padding:12, display:"grid", gridTemplateColumns:"1fr auto", gap:"8px 10px", alignItems:"center" }}>
+                              <div style={{ display:"flex", alignItems:"center", gap:8, minWidth:0 }}>
+                                <select value={ov.nurse_uid}
+                                  onChange={e => {
+                                    const newUid = e.target.value;
+                                    const newNurse = users.find(u => u.uid === newUid);
+                                    const newAttr = newNurse?.attr ?? "";
+                                    setRatioOverrides(prev => prev.map((o, i) => i === idx
+                                      ? { nurse_uid: newUid, ratio: defaultRatioForAttr(newAttr) }
+                                      : o));
+                                  }}
+                                  style={{ flex:1, minWidth:0, border:"1px solid #e5e7eb", borderRadius:6, padding:"6px 8px", fontSize:14, fontFamily:"inherit", fontWeight:600, color:"#111827", background:"#fff" }}>
+                                  {candidateNurses.map(u => (
+                                    <option key={u.uid} value={u.uid}>{u.name}</option>
+                                  ))}
+                                </select>
+                                <span style={{ fontSize:11, background:"#eff6ff", color:"#1d4ed8", padding:"3px 8px", borderRadius:999, fontWeight:600, whiteSpace:"nowrap" }}>{nurseAttr || "—"}</span>
+                              </div>
+                              <button onClick={() => setRatioOverrides(prev => prev.filter((_, i) => i !== idx))}
+                                style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:18, lineHeight:1, padding:"4px 6px" }}
+                                title="移除此覆蓋">✕</button>
+                              <div style={{ gridColumn:"1 / -1" }}>
+                                {availableKeys.length > 0 ? (
+                                  <div style={{ display:"flex", alignItems:"center", gap:4, background:"#fafafa", borderRadius:6, padding:"8px 10px", justifyContent:"center" }}>
+                                    {availableKeys.map((k, ki) => (
+                                      <Fragment key={k}>
+                                        {ki > 0 && <span style={{ color:"#d1d5db", fontWeight:700 }}>:</span>}
+                                        <span style={{ fontSize:12, fontWeight:700, color:"#374151", minWidth:12, textAlign:"center" }}>{k}</span>
+                                        <NumInput min={1} max={99}
+                                          value={ov.ratio[k] ?? 1}
+                                          onChange={n => setRatioOverrides(prev => prev.map((o, i) => i === idx
+                                            ? { ...o, ratio: { ...o.ratio, [k]: n } }
+                                            : o))}
+                                          style={{ width:46, border:"1px solid #d1d5db", borderRadius:6, padding:"5px 4px", fontFamily:"inherit", fontSize:14, fontWeight:600, textAlign:"center", background:"#fff" }} />
+                                      </Fragment>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span style={{ fontSize:12, color:"#ef4444" }}>屬性已非輪班，比例無效</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <div style={{ marginTop:6, background:"#fff", borderRadius:8, border:"1px solid #f3f4f6", overflow:"hidden" }}>
                         <table style={{ width:"100%", borderCollapse:"collapse", fontSize:13 }}>
@@ -5199,7 +5266,7 @@ export default function AdminPage() {
                             </span>
                           )}
                         </div>
-                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr 1fr", gap:8, marginBottom:10 }}>
+                        <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr 1fr 1fr", gap:8, marginBottom:10 }}>
                           <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:10, padding:"12px 14px" }}>
                             <div style={{ fontSize:11, color:"#6b7280", marginBottom:6, fontWeight:500 }}>可提供人力</div>
                             <div style={{ fontSize:20, fontWeight:600, color:"#111827", lineHeight:1.1 }}>

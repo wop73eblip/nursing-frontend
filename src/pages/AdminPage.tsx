@@ -272,6 +272,7 @@ const SCHEDULING_LABELS: Record<string, string> = {
   weekly_max_off_auto: "自動休每週上限",
   weekly_max_off_total: "連續 OFF 總上限",
   one_in_seven: "一例一休(每週≥2天)",
+  concentrate_shortfall: "不足8天休盡量一例一休(H22)",
   allow_fixed_deviation: "允許固定班偏離",
   off_priority: "應休優先(公平休假)",
   fair_slack_hard: "人力不足平均少放(硬)",
@@ -604,6 +605,7 @@ export default function AdminPage() {
     weekly_max_off_auto: 3,        // 規則6：自動休每週上限
     weekly_max_off_total: 3,       // 規則7：含指定休每週上限
     one_in_seven: true,            // 規則8：一例一休（每週≥2天休）
+    concentrate_shortfall: true,   // H22：不足 8 天休時盡量一例一休(actual_off<8 時強制每週 OFF≤2)
     allow_fixed_deviation: false,  // 固定班可偏離最多2格；未勾（預設）＝完全不可偏離
     off_priority: true,            // H18 應休優先：先滿足每人應休天數，才可有人超休
     notes: "",
@@ -3852,6 +3854,19 @@ export default function AdminPage() {
                           <div>
                             <span style={{ fontSize:13 }}>一例一休（每週至少 2 天休假）</span><br />
                             <span style={{ fontSize:12, color:"#6b7280" }}>硬規則：每週至少安排 2 天休假。人力或預班湊不出時，一鍵生成會失敗（非扣分），可取消勾選改為不強制</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.concentrate_shortfall ?? true}
+                            onChange={e => setRulesForm(p=>({...p,concentrate_shortfall:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>不足 8 天休時盡量一例一休(H22 OFF 分散硬約束)</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>
+                              硬規則:當某人實際 OFF 不滿 8 天(例:應休 10 但人力不足只能 7 天),強制每週 OFF ≤ 2,
+                              把短缺集中到少數週(例:7 天 OFF 只會變 [2,2,2,1] 不會變 [1,3,2,1])。
+                              應休 ≥ 8 的人(含🎁多餘 OFF 名單)不受此限,可自由集中多拿。
+                              預班 OFF 計入,若預班已塞 3 OFF 在同週 + 總量不足會 INFEASIBLE,請調整預班或關閉此規則。
+                            </span>
                           </div>
                         </label>
                         <label className="fcheck">

@@ -1783,6 +1783,7 @@ export default function AdminPage() {
       let removedRestrict = 0;
       if (cycleChanged) {
         payload.extra_off_this_cycle = [];
+        payload.extra_off_days_by_uid = {};
         const s = cycle.start_date;
         const e = cycle.end_date;
         const inCycle = (d: string) => !!d && d >= s && d <= e;
@@ -1799,6 +1800,7 @@ export default function AdminPage() {
       setSavedCycle(cycle);
       if (cycleChanged) {
         setExtraOffThisCycle([]);
+        setExtraOffDaysByUid({});
         setRulesForm(newScheduling);
         setShiftRestrictions(newRestrictions);
         setSavedRules(newScheduling);

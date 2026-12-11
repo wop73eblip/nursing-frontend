@@ -35,6 +35,7 @@ interface User {
   attr: string; halftime: boolean; admin_staff: boolean;
   is_trainee: boolean; mentor_uid: string; note: string; sort_order: number;
   terminated_at?: string | null;   // 最後上班日(ISO YYYY-MM-DD),null=在職
+  level_effective_from?: string | null; // 資深 level 生效日(YYYY-MM-DD):空=整期生效;有值=該日期前視為 member
 }
 interface ShiftRow { nurse_uid: string; date: string; shift: string; confirmed?: boolean; updated_by?: string; }
 
@@ -3127,7 +3128,7 @@ export default function AdminPage() {
                       </div>
 
                       {/* ── 行 2：層級 ｜ 輪班 ｜ 比例 */}
-                      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
+                      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, flexWrap:"wrap" }}>
                         <select value={curLevel} disabled={curAdminStaff}
                           onChange={e => setUserEdit(u.uid, { level: e.target.value })}
                           style={{ ...sel, width: 80, ...(curAdminStaff ? disabledSelStyle : {}) }}>
@@ -3147,6 +3148,22 @@ export default function AdminPage() {
                           <option value="輪班DEN">輪班DEN</option>
                         </select>
                         {!curAdminStaff && attrRatioBadge}
+                        {/* 資深生效日:leader/second 才顯示;空=整期生效、有值=該日期前視為 member */}
+                        {!curAdminStaff && (curLevel === "leader" || curLevel === "second") && (
+                          <label style={{ display:"flex", alignItems:"center", gap:4, fontSize:11, color:"#64748b" }}
+                                 title="此日期前視為 member(不算 leader/second),空白=整期生效。例:2/1 才升 second,填 2027-02-01">
+                            升格日
+                            <input type="date"
+                              value={getUserVal(u, "level_effective_from") ?? ""}
+                              onChange={e => setUserEdit(u.uid, { level_effective_from: e.target.value || "" })}
+                              style={{ border:"1px solid #e5e7eb", borderRadius:6, padding:"3px 6px", fontSize:12, fontFamily:"inherit" }} />
+                            {getUserVal(u, "level_effective_from") && (
+                              <button onClick={() => setUserEdit(u.uid, { level_effective_from: "" })}
+                                style={{ background:"none", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:14, padding:"0 2px" }}
+                                title="清除日期,恢復整期生效">×</button>
+                            )}
+                          </label>
+                        )}
                       </div>
 
                       {/* ── 行 3：☐ 半職 ｜ ☐ 行政 ｜ ☐ 新人 [選導師] — 手機 gap 7px、label 內 2px、選導師 100~140px */}

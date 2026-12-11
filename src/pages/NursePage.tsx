@@ -296,6 +296,8 @@ export default function NursePage() {
   // 本期「願意多放假」(當月限定,排完清空)
   const [wantMoreOff, setWantMoreOff] = useState(false);
   const [wantMoreOffBusy, setWantMoreOffBusy] = useState(false);
+  // 想多休幾天(0=不要;1~3=強制多休 N 天)
+  const [wantMoreOffDays, setWantMoreOffDays] = useState<number>(1);
 
   // 滑動選取
   const swipeRef  = useRef<{ startDate: string; dates: Set<string>; active: boolean } | null>(null);
@@ -419,8 +421,14 @@ export default function NursePage() {
         const { data } = await api.get("/rules");
         const r = data.rules ?? {};
         const list: string[] = Array.isArray(r.extra_off_this_cycle) ? r.extra_off_this_cycle : [];
+        const daysMap: Record<string, number> = (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") ? r.extra_off_days_by_uid : {};
         const next = list.includes(user.uid);
         setWantMoreOff(prev => prev === next ? prev : next);
+        // 自己在名單:讀 N(1~3);不在就保留當前 UI 選值供再次勾選用
+        if (next) {
+          const n = Math.max(1, Math.min(3, Number(daysMap[user.uid] ?? 1)));
+          setWantMoreOffDays(prev => prev === n ? prev : n);
+        }
       } catch {}
     };
     const id = setInterval(poll, 10000);
@@ -515,9 +523,13 @@ export default function NursePage() {
       setLockFirstDay(r.scheduling?.lock_first_day ?? true);
       setRestrictFirstWeekend(r.scheduling?.restrict_first_weekend ?? true);
       setMaxPredDays(Number(r.scheduling?.max_off_days ?? 0));
-      // 本期「願意多放假」名單:判斷自己是否已在裡面
+      // 本期「願意多放假」名單:判斷自己是否已在裡面,並讀 per-uid N 天數
       const _exList: string[] = Array.isArray(r.extra_off_this_cycle) ? r.extra_off_this_cycle : [];
+      const _daysMap: Record<string, number> = (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") ? r.extra_off_days_by_uid : {};
       setWantMoreOff(_exList.includes(user.uid));
+      if (_exList.includes(user.uid)) {
+        setWantMoreOffDays(Math.max(1, Math.min(3, Number(_daysMap[user.uid] ?? 1))));
+      }
 
       let cycleStart = r.cycle?.start_date ?? "";
       let cycleEnd   = r.cycle?.end_date   ?? "";
@@ -1161,31 +1173,46 @@ export default function NursePage() {
             )}
           </div>
 
-          {/* 本期「願意多放假」勾選區(當月限定、排完清空) */}
+          {/* 本期「這個月想多休 N 天」問卷區(當月限定、排完清空) */}
           {!iAmAdminStaff && (
-            <div style={{ background:"#fef3c7", border:"1px solid #fcd34d", borderRadius:10, padding:"12px 14px", margin:"10px 16px 0", display:"flex", alignItems:"flex-start", gap:12 }}>
-              <input type="checkbox" checked={wantMoreOff} disabled={wantMoreOffBusy}
-                onChange={async e => {
-                  const next = e.target.checked;
-                  setWantMoreOffBusy(true);
-                  const prev = wantMoreOff;
-                  setWantMoreOff(next);
-                  try {
-                    await api.post("/my-extra-off", { enabled: next });
-                    showToast(next ? "✓ 已登記本期想多放假" : "✓ 已取消本期多放假登記");
-                  } catch {
-                    setWantMoreOff(prev);
-                    showToast("✗ 儲存失敗,請重試", true);
-                  } finally {
-                    setWantMoreOffBusy(false);
-                  }
-                }}
-                style={{ width:18, height:18, marginTop:1, accentColor:"#d97706", cursor:"pointer" }} />
-              <div>
-                <div style={{ fontSize:14, fontWeight:600, color:"#78350f" }}>這個月我想多放假</div>
-                <div style={{ fontSize:12, color:"#92400e", marginTop:3, lineHeight:1.5 }}>
-                  勾選後,若有額外OFF 會優先分配。<br/>僅這期有效,下期可重新設定。
-                </div>
+            <div style={{ background:"#fef3c7", border:"1px solid #fcd34d", borderRadius:10, padding:"12px 14px", margin:"10px 16px 0" }}>
+              <div style={{ fontSize:14, fontWeight:600, color:"#78350f", marginBottom:4 }}>這個月我想多放假</div>
+              <div style={{ fontSize:12, color:"#92400e", lineHeight:1.5, marginBottom:10 }}>
+                選 1~3 天,排班系統會強制讓你的 OFF 比應休多 N 天。<br/>僅這期有效,下期可重新設定。
+              </div>
+              <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+                {[0, 1, 2, 3].map(n => {
+                  const active = wantMoreOff ? wantMoreOffDays === n : n === 0;
+                  const label = n === 0 ? "不要多休" : `+${n} 天`;
+                  return (
+                    <button key={n} disabled={wantMoreOffBusy}
+                      onClick={async () => {
+                        setWantMoreOffBusy(true);
+                        const prevEnabled = wantMoreOff;
+                        const prevDays = wantMoreOffDays;
+                        const nextEnabled = n > 0;
+                        setWantMoreOff(nextEnabled);
+                        if (nextEnabled) setWantMoreOffDays(n);
+                        try {
+                          await api.post("/my-extra-off", { enabled: nextEnabled, days: n });
+                          showToast(n === 0 ? "✓ 已取消本期多放假登記" : `✓ 已登記本期想多休 ${n} 天`);
+                        } catch {
+                          setWantMoreOff(prevEnabled);
+                          setWantMoreOffDays(prevDays);
+                          showToast("✗ 儲存失敗,請重試", true);
+                        } finally {
+                          setWantMoreOffBusy(false);
+                        }
+                      }}
+                      style={{
+                        padding:"7px 14px", borderRadius:8, fontSize:13, cursor:wantMoreOffBusy ? "wait" : "pointer",
+                        border: active ? "2px solid #d97706" : "1px solid #fcd34d",
+                        background: active ? "#d97706" : "white",
+                        color: active ? "white" : "#78350f",
+                        fontWeight: active ? 600 : 400,
+                      }}>{label}</button>
+                  );
+                })}
               </div>
             </div>
           )}

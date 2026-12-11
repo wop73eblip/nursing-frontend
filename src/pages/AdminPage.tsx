@@ -413,6 +413,8 @@ export default function AdminPage() {
   const [forbiddenPairs, setForbiddenPairs] = useState<ForbiddenPair[]>([]);
   // 本期多餘 OFF 優先分配(當月限定,排完後可清空)
   const [extraOffThisCycle, setExtraOffThisCycle] = useState<string[]>([]);
+  // per-uid 想多休天數(問卷填的 N,範圍 1~3),從後端 extra_off_days_by_uid 載入
+  const [extraOffDaysByUid, setExtraOffDaysByUid] = useState<Record<string, number>>({});
   // 離職記錄 dialog
   const [termDialog, setTermDialog] = useState<{ uid: string; date: string } | null>(null);
   // 離職 cascade 確認(含已確認班別清空)
@@ -441,6 +443,30 @@ export default function AdminPage() {
     const id = setInterval(poll, 10000);
     return () => clearInterval(id);
   }, [tab]);
+  // 多餘 OFF 殘留清理:名單或 days map 裡若有不存在 nurseUsers 的 UID(例:離職很久的帳號、刪過的測試帳號),
+  // 自動從 state 和 DB 清掉,避免「顯示 N 人,chip 只有 M 個」的 UI/DB 不同步。
+  // 只在兩邊都載入後跑;且差異確實存在才 POST。
+  useEffect(() => {
+    if (!nurseUsers.length) return;
+    const validUids = new Set(nurseUsers.map(u => u.uid));
+    const cleanedList = extraOffThisCycle.filter(uid => validUids.has(uid));
+    const cleanedDays: Record<string, number> = {};
+    for (const [uid, n] of Object.entries(extraOffDaysByUid)) {
+      if (validUids.has(uid)) cleanedDays[uid] = n;
+    }
+    const listChanged = cleanedList.length !== extraOffThisCycle.length;
+    const daysChanged = Object.keys(cleanedDays).length !== Object.keys(extraOffDaysByUid).length;
+    if (!listChanged && !daysChanged) return;
+    const removed = [
+      ...extraOffThisCycle.filter(uid => !validUids.has(uid)),
+      ...Object.keys(extraOffDaysByUid).filter(uid => !validUids.has(uid)),
+    ];
+    if (listChanged) setExtraOffThisCycle(cleanedList);
+    if (daysChanged) setExtraOffDaysByUid(cleanedDays);
+    api.post("/rules", { rules: { extra_off_this_cycle: cleanedList, extra_off_days_by_uid: cleanedDays } })
+      .then(() => console.log(`[extra-off] 自動清理不存在的 UID:`, [...new Set(removed)]))
+      .catch(e => console.warn("[extra-off] 自動清理失敗:", e));
+  }, [nurseUsers, extraOffThisCycle, extraOffDaysByUid]);
   const [pairModalOpen, setPairModalOpen] = useState(false);
   const [pairDraft, setPairDraft] = useState<ForbiddenPair[]>([]);
   // Feature #5 日期互斥:兩組日期的 OFF 總和 ≤ 兩組相加/2
@@ -1375,6 +1401,7 @@ export default function AdminPage() {
       if (r.forbidden_pairs && Array.isArray(r.forbidden_pairs)) setForbiddenPairs(r.forbidden_pairs);
       if (r.forbidden_date_pairs && Array.isArray(r.forbidden_date_pairs)) setForbiddenDatePairs(r.forbidden_date_pairs);
       if (r.extra_off_this_cycle && Array.isArray(r.extra_off_this_cycle)) setExtraOffThisCycle(r.extra_off_this_cycle);
+      if (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") setExtraOffDaysByUid(r.extra_off_days_by_uid);
       if (r.shifts?.work) { setWorkShifts(r.shifts.work); setEditWorkShifts(r.shifts.work); }
       if (r.shifts?.rest) { setRestShifts(r.shifts.rest); setEditRestShifts(r.shifts.rest); }
       if (r.shifts?.off)  { setOffShifts(r.shifts.off);  setEditOffShifts(r.shifts.off);   }
@@ -3476,14 +3503,34 @@ export default function AdminPage() {
                       {extraOffThisCycle.map(uid => {
                         const u = nurseUsers.find(x => x.uid === uid);
                         if (!u) return null;
+                        const nDays = Math.max(1, Math.min(3, Number(extraOffDaysByUid[uid] ?? 1)));
+                        const cycleDaysMap = (() => {
+                          const next = { ...extraOffDaysByUid };
+                          return next;
+                        })();
                         return (
                           <span key={uid} style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"4px 10px", background:"#dbeafe", color:"#1e40af", borderRadius:14, fontSize:12 }}>
                             {u.name || uid}
+                            <select value={nDays} onChange={e => {
+                              const nv = Math.max(1, Math.min(3, Number(e.target.value)));
+                              const nextDaysMap = { ...cycleDaysMap, [uid]: nv };
+                              setExtraOffDaysByUid(nextDaysMap);
+                              api.post("/rules", { rules: { extra_off_days_by_uid: nextDaysMap } })
+                                .then(() => showToast(`✓ ${u.name || uid} 改為多休 ${nv} 天`))
+                                .catch(() => showToast("✗ 儲存天數失敗", false));
+                            }}
+                              style={{ marginLeft:2, padding:"1px 2px", fontSize:11, border:"1px solid #93c5fd", borderRadius:4, background:"white", color:"#1e40af", cursor:"pointer" }}
+                              title="問卷填的想多休天數(1~3)">
+                              <option value={1}>+1 天</option>
+                              <option value={2}>+2 天</option>
+                              <option value={3}>+3 天</option>
+                            </select>
                             <span onClick={() => {
-                              // Bug #6 修法:移除時自動 POST,避免 UI state 與 DB 不同步
                               const next = extraOffThisCycle.filter(x => x !== uid);
+                              const nextDays = { ...extraOffDaysByUid }; delete nextDays[uid];
                               setExtraOffThisCycle(next);
-                              api.post("/rules", { rules: { extra_off_this_cycle: next } })
+                              setExtraOffDaysByUid(nextDays);
+                              api.post("/rules", { rules: { extra_off_this_cycle: next, extra_off_days_by_uid: nextDays } })
                                 .then(() => showToast(`✓ 已移除 ${u.name || uid}(共 ${next.length} 人)`))
                                 .catch(() => showToast("✗ 移除失敗,請手動點儲存名單", false));
                             }}
@@ -3496,13 +3543,13 @@ export default function AdminPage() {
                       <select value="" onChange={e => {
                         const v = e.target.value;
                         if (v && !extraOffThisCycle.includes(v)) {
-                          // Bug #6 修法:新增時自動 POST,避免 UI state 與 DB 不同步
-                          // 過去的 bug:使用者下拉選人後沒按「儲存名單」就直接去排班 → DB 空集合 → 功能完全沒生效
                           const next = [...extraOffThisCycle, v];
+                          const nextDays = { ...extraOffDaysByUid, [v]: 1 };  // 新增預設 +1 天
                           setExtraOffThisCycle(next);
+                          setExtraOffDaysByUid(nextDays);
                           const nm = nurseUsers.find(u => u.uid === v)?.name || v;
-                          api.post("/rules", { rules: { extra_off_this_cycle: next } })
-                            .then(() => showToast(`✓ 已加入 ${nm} 並儲存(共 ${next.length} 人)`))
+                          api.post("/rules", { rules: { extra_off_this_cycle: next, extra_off_days_by_uid: nextDays } })
+                            .then(() => showToast(`✓ 已加入 ${nm} 多休 1 天(共 ${next.length} 人)`))
                             .catch(() => showToast("✗ 加入後儲存失敗,請手動點儲存名單", false));
                         }
                       }} style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:7, fontSize:13, fontFamily:"inherit", maxWidth:200 }}>
@@ -3520,7 +3567,8 @@ export default function AdminPage() {
                         <button className="btn" onClick={() => {
                           if (!confirm("確定清空本期多休名單?")) return;
                           setExtraOffThisCycle([]);
-                          api.post("/rules", { rules: { extra_off_this_cycle: [] } })
+                          setExtraOffDaysByUid({});
+                          api.post("/rules", { rules: { extra_off_this_cycle: [], extra_off_days_by_uid: {} } })
                             .then(() => showToast("✓ 已清空"));
                         }} style={{ background:"#fee2e2", color:"#b91c1c", borderColor:"#fecaca" }}>清空</button>
                       )}
@@ -5729,25 +5777,31 @@ export default function AdminPage() {
                                   );
                                 })()}
 
-                                {/* ── 3 個指標卡:多餘換班 / 孤立日 / 比例偏差 */}
-                                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:6, marginBottom:10 }}>
+                                {/* ── 4 個指標卡:多餘換班 / 孤立日 / 比例偏差 / 工作塊數 */}
+                                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, marginBottom:10 }}>
                                   <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
                                     <div style={{ fontSize:10, color:"#64748b" }}>多餘換班</div>
-                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title={`總換班 ${v.metrics?.switches ?? "—"},已扣必要`}>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title={`總換班 ${v.metrics?.switches ?? "—"},已扣必要換班數(輪班 2 種 1 次、DEN 2 次)`}>
                                       {v.metrics?.excess_switches ?? "—"}
                                     </div>
                                   </div>
                                   <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
                                     <div style={{ fontSize:10, color:"#64748b" }}>孤立日</div>
-                                    <div style={{ fontSize:16, fontWeight:600, color: (v.metrics?.isolated_days === 0) ? "#16a34a" : "#0f172a" }}>
+                                    <div style={{ fontSize:16, fontWeight:600, color: (v.metrics?.isolated_days === 0) ? "#16a34a" : "#0f172a" }} title="OFF-上班-OFF 只出來上一天(越少越好)">
                                       {v.metrics?.isolated_days ?? "—"}
                                     </div>
                                   </div>
                                   <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
                                     <div style={{ fontSize:10, color:"#64748b" }}>比例偏差</div>
-                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }}>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title="班次比例與設定值的最大偏差">
                                       {v.metrics?.max_ratio_dev ?? "—"}
                                       <span style={{ fontSize:10, color:"#94a3b8", marginLeft:2, fontWeight:400 }}>天</span>
+                                    </div>
+                                  </div>
+                                  <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
+                                    <div style={{ fontSize:10, color:"#64748b" }}>工作塊數</div>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title="連續同班算 1 塊,全組加總。越少 = 越整齊(換班少/塊短)">
+                                      {v.metrics?.blocks ?? "—"}
                                     </div>
                                   </div>
                                 </div>

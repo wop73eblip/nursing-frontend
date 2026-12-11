@@ -3148,10 +3148,14 @@ export default function AdminPage() {
                           <option value="輪班DEN">輪班DEN</option>
                         </select>
                         {!curAdminStaff && attrRatioBadge}
-                        {/* 資深生效日:leader/second 才顯示;空=整期生效、有值=該日期前視為 member */}
-                        {!curAdminStaff && (curLevel === "leader" || curLevel === "second") && (
+                        {/* 升格日:僅 second 顯示;又只在「本次 session 剛改成 second」或「已有升格日」時顯示,
+                             避免每次看帳號都有干擾欄位。空=整期生效、有值=該日期前視為 member。
+                             過 30 天後 backend GET /users 會自動清空(見 users.py)。 */}
+                        {!curAdminStaff && curLevel === "second" && (
+                          (getUserVal(u, "level_effective_from") || userEdits[u.uid]?.level === "second")
+                        ) && (
                           <label style={{ display:"flex", alignItems:"center", gap:4, fontSize:11, color:"#64748b" }}
-                                 title="此日期前視為 member(不算 leader/second),空白=整期生效。例:2/1 才升 second,填 2027-02-01">
+                                 title="此日期前視為 member(不算 leader/second),空白=整期生效。例:2/1 才升 second,填 2027-02-01;升格日過 30 天會自動清除">
                             升格日
                             <input type="date"
                               value={getUserVal(u, "level_effective_from") ?? ""}

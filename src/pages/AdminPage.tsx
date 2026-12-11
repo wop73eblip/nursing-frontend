@@ -265,10 +265,7 @@ const SCHEDULING_LABELS: Record<string, string> = {
   special_dates: "特殊日期人數覆蓋",
   max_consecutive_work: "連續上班天數上限",
   include_la_in_consec: "連續計算含 LA",
-  weekly_max_two_shifts: "每週至多兩種班別",
   lock_first_day: "第一天鎖定",
-  no_reverse_shift: "反向班禁止(硬)",
-  prefer_smooth: "盡量順班(軟)",
   restrict_first_weekend: "限制首個週末連休",
   weekly_max_off_auto: "自動休每週上限",
   weekly_max_off_total: "連續 OFF 總上限",
@@ -276,9 +273,6 @@ const SCHEDULING_LABELS: Record<string, string> = {
   concentrate_shortfall: "不足8天休盡量一例一休(H22)",
   allow_fixed_deviation: "允許固定班偏離",
   off_priority: "應休優先(公平休假)",
-  fair_slack_hard: "人力不足平均少放(硬)",
-  fair_over_hard: "人力過剩平均多放(硬)",
-  notes: "備註",
 };
 const PENALTY_LABELS: Record<string, string> = {
   EXCESS_SWITCH_PENALTY: "多餘換班(S1)",
@@ -597,10 +591,7 @@ export default function AdminPage() {
     special_dates: [] as { date: string; d: number; e: number; n: number }[], // 特殊日期覆蓋
     max_consecutive_work: 5,   // 連續上班天數上限（跨週累計）
     include_la_in_consec: true,  // 連續計算時把 LA(V/員/喪等)也算入(預設開)
-    weekly_max_two_shifts: true, // 每週至多兩種班別
     lock_first_day: true,      // 第一天鎖定
-    no_reverse_shift: true,    // 反向班禁止（硬規則）
-    prefer_smooth: true,       // 盡量順班（軟規則）
     // ── 休假規則（新增）
     restrict_first_weekend: true,  // 規則5：首個週末不同時休
     weekly_max_off_auto: 3,        // 規則6：自動休每週上限
@@ -609,7 +600,6 @@ export default function AdminPage() {
     concentrate_shortfall: true,   // H22：不足 8 天休時盡量一例一休(actual_off<8 時強制每週 OFF≤2)
     allow_fixed_deviation: false,  // 固定班可偏離最多2格；未勾（預設）＝完全不可偏離
     off_priority: true,            // H18 應休優先：先滿足每人應休天數，才可有人超休
-    notes: "",
   });
 
   // 輪班比例
@@ -745,9 +735,8 @@ export default function AdminPage() {
     setBestGen(b);
   }
   function computeRulesHash(): string {
-    // 計入影響 solver 的參數:penalties + scheduling + ratio(排除純顯示欄位如 notes)
-    const { notes: _n1, ...schedClean } = rulesForm as any;
-    const s = JSON.stringify({ pen: penaltyForm, sch: schedClean, rat: ratioForm });
+    // 計入影響 solver 的參數:penalties + scheduling + ratio
+    const s = JSON.stringify({ pen: penaltyForm, sch: rulesForm, rat: ratioForm });
     let h = 0;
     for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
     return String(h);

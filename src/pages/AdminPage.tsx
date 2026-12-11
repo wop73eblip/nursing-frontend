@@ -4075,7 +4075,9 @@ export default function AdminPage() {
                   const rulesDirty = JSON.stringify(rulesForm) !== JSON.stringify(savedRules);
                   const penaltyDirty = JSON.stringify(penaltyForm) !== JSON.stringify(savedPenalty);
                   const inAdvanced = rulesSubTab === "advanced";
-                  const dirty = inAdvanced ? penaltyDirty : rulesDirty;
+                  // 非 advanced 分頁也可能有 penaltyForm 的變更(例:「休假與連班」的公平硬約束 checkbox 改 SLACK_SPREAD_HARD_CAP / OVER_SPREAD_HARD_CAP)
+                  // saveSchedulingRules("all") 的 payload 本就含 penalties(line 1831),所以 penaltyDirty 也應啟用儲存按鈕
+                  const dirty = inAdvanced ? penaltyDirty : (rulesDirty || penaltyDirty);
                   return (
                     <div style={{
                       position:"sticky", bottom:0, background:"#fff",
@@ -4099,7 +4101,7 @@ export default function AdminPage() {
                         <button
                           className="btn btn-primary"
                           style={{ opacity: savingRules === "all" ? 0.6 : 1 }}
-                          disabled={savingRules !== null || !rulesDirty}
+                          disabled={savingRules !== null || !dirty}
                           onClick={() => saveSchedulingRules("all")}
                         >
                           {savingRules === "all" ? "儲存中…" : "💾 儲存排班規則"}

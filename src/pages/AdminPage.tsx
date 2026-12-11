@@ -443,30 +443,6 @@ export default function AdminPage() {
     const id = setInterval(poll, 10000);
     return () => clearInterval(id);
   }, [tab]);
-  // 多餘 OFF 殘留清理:名單或 days map 裡若有不存在 nurseUsers 的 UID(例:離職很久的帳號、刪過的測試帳號),
-  // 自動從 state 和 DB 清掉,避免「顯示 N 人,chip 只有 M 個」的 UI/DB 不同步。
-  // 只在兩邊都載入後跑;且差異確實存在才 POST。
-  useEffect(() => {
-    if (!nurseUsers.length) return;
-    const validUids = new Set(nurseUsers.map(u => u.uid));
-    const cleanedList = extraOffThisCycle.filter(uid => validUids.has(uid));
-    const cleanedDays: Record<string, number> = {};
-    for (const [uid, n] of Object.entries(extraOffDaysByUid)) {
-      if (validUids.has(uid)) cleanedDays[uid] = n;
-    }
-    const listChanged = cleanedList.length !== extraOffThisCycle.length;
-    const daysChanged = Object.keys(cleanedDays).length !== Object.keys(extraOffDaysByUid).length;
-    if (!listChanged && !daysChanged) return;
-    const removed = [
-      ...extraOffThisCycle.filter(uid => !validUids.has(uid)),
-      ...Object.keys(extraOffDaysByUid).filter(uid => !validUids.has(uid)),
-    ];
-    if (listChanged) setExtraOffThisCycle(cleanedList);
-    if (daysChanged) setExtraOffDaysByUid(cleanedDays);
-    api.post("/rules", { rules: { extra_off_this_cycle: cleanedList, extra_off_days_by_uid: cleanedDays } })
-      .then(() => console.log(`[extra-off] 自動清理不存在的 UID:`, [...new Set(removed)]))
-      .catch(e => console.warn("[extra-off] 自動清理失敗:", e));
-  }, [nurseUsers, extraOffThisCycle, extraOffDaysByUid]);
   const [pairModalOpen, setPairModalOpen] = useState(false);
   const [pairDraft, setPairDraft] = useState<ForbiddenPair[]>([]);
   // Feature #5 日期互斥:兩組日期的 OFF 總和 ≤ 兩組相加/2
@@ -708,7 +684,7 @@ export default function AdminPage() {
     warnings: string[];
     anomalies: string[];
     prefill_warnings: string[];
-    metrics: { switches: number; excess_switches?: number; isolated_days: number; max_ratio_dev: number; objective_value?: number|null; best_bound?: number|null; solver_status?: string; solver_wall_time?: number; person_quality?: Record<string, number>; rescued?: boolean } | null;
+    metrics: { switches: number; excess_switches?: number; isolated_days: number; max_ratio_dev: number; blocks?: number; objective_value?: number|null; best_bound?: number|null; solver_status?: string; solver_wall_time?: number; person_quality?: Record<string, number>; rescued?: boolean } | null;
     error?: string;
   };
   const [genVersions, setGenVersions] = useState<Partial<Record<GenProfileKey, GenVersion>>>({});
@@ -826,6 +802,31 @@ export default function AdminPage() {
   nurseUsersRef.current = nurseUsers;
   // 實際參與排班的護理師（排除行政人員 admin_staff，他們只預班、不被一鍵生成）
   const schedulableNurses = nurseUsers.filter(u => !u.admin_staff);
+
+  // 多餘 OFF 殘留清理:名單或 days map 裡若有不存在 nurseUsers 的 UID(例:離職很久的帳號、刪過的測試帳號),
+  // 自動從 state 和 DB 清掉,避免「顯示 N 人,chip 只有 M 個」的 UI/DB 不同步。
+  // 只在兩邊都載入後跑;且差異確實存在才 POST。
+  useEffect(() => {
+    if (!nurseUsers.length) return;
+    const validUids = new Set(nurseUsers.map(u => u.uid));
+    const cleanedList = extraOffThisCycle.filter(uid => validUids.has(uid));
+    const cleanedDays: Record<string, number> = {};
+    for (const [uid, n] of Object.entries(extraOffDaysByUid)) {
+      if (validUids.has(uid)) cleanedDays[uid] = n;
+    }
+    const listChanged = cleanedList.length !== extraOffThisCycle.length;
+    const daysChanged = Object.keys(cleanedDays).length !== Object.keys(extraOffDaysByUid).length;
+    if (!listChanged && !daysChanged) return;
+    const removed = [
+      ...extraOffThisCycle.filter(uid => !validUids.has(uid)),
+      ...Object.keys(extraOffDaysByUid).filter(uid => !validUids.has(uid)),
+    ];
+    if (listChanged) setExtraOffThisCycle(cleanedList);
+    if (daysChanged) setExtraOffDaysByUid(cleanedDays);
+    api.post("/rules", { rules: { extra_off_this_cycle: cleanedList, extra_off_days_by_uid: cleanedDays } })
+      .then(() => console.log(`[extra-off] 自動清理不存在的 UID:`, [...new Set(removed)]))
+      .catch(e => console.warn("[extra-off] 自動清理失敗:", e));
+  }, [nurseUsers, extraOffThisCycle, extraOffDaysByUid]);
 
   // ─── 離職者對照表 helper ───────────────────────────────────
   // eff_days → { min_OFF, max_OFF, workMin, workMax }

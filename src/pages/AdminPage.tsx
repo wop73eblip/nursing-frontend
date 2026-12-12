@@ -616,6 +616,9 @@ export default function AdminPage() {
   // 已儲存快照（一鍵生成頁籤只顯示已寫入資料庫的值，避免誤以為已儲存）
   const [savedCycle, setSavedCycle] = useState<typeof cycle | null>(null);
   const [savedRules, setSavedRules] = useState<typeof rulesForm | null>(null);
+  // 輪班比例快照(供 dirty 檢測:避免改了沒存就切頁面丟失)
+  const [savedRatio, setSavedRatio] = useState<any>(null);
+  const [savedRatioOverrides, setSavedRatioOverrides] = useState<any>(null);
   // 帳號管理：attr 變更提示
   const [attrChangeWarn, setAttrChangeWarn] = useState<{ uid: string; oldAttr: string; newAttr: string } | null>(null);
   const [deleteShiftTarget, setDeleteShiftTarget] = useState<{type:"work"|"rest"|"off"; idx:number; code:string} | null>(null);
@@ -1386,9 +1389,23 @@ export default function AdminPage() {
           return merged;
         });
       }
-      if (r.ratio) setRatioForm(prev => ({ ...prev, ...r.ratio }));
+      if (r.ratio) {
+        setRatioForm(prev => {
+          const merged = { ...prev, ...r.ratio };
+          setSavedRatio(merged);
+          return merged;
+        });
+      } else {
+        // DB 沒 ratio → 把當前 default 設為快照(dirty 一開始 false)
+        setRatioForm(prev => { setSavedRatio(prev); return prev; });
+      }
       if (r.penalties) { setPenaltyForm(r.penalties); setSavedPenalty(r.penalties); }
-      if (r.ratio_overrides) setRatioOverrides(r.ratio_overrides);
+      if (r.ratio_overrides) {
+        setRatioOverrides(r.ratio_overrides);
+        setSavedRatioOverrides(r.ratio_overrides);
+      } else {
+        setSavedRatioOverrides([]);
+      }
       if (r.prev_cycle_counts) setPrevCycleCounts(r.prev_cycle_counts);
       if (r.shift_restrictions && Array.isArray(r.shift_restrictions)) setShiftRestrictions(r.shift_restrictions);
       if (r.forbidden_pairs && Array.isArray(r.forbidden_pairs)) setForbiddenPairs(r.forbidden_pairs);
@@ -1825,6 +1842,7 @@ export default function AdminPage() {
       await api.post("/rules", { rules: payload });
       if (scope === "all") setSavedRules(rulesForm);   // 僅 all 情境更新一鍵生成頁籤的快照
       if (scope === "all" || scope === "penalties") setSavedPenalty(penaltyForm);
+      if (scope === "all" || scope === "ratio") { setSavedRatio(ratioForm); setSavedRatioOverrides(ratioOverrides); }
       showToast(scope === "penalties" ? "✓ 進階調參已儲存" : scope === "ratio" ? "✓ 輪班比例已儲存" : "✓ 排班規則已儲存");
     } catch (err: any) {
       showToast(`✗ ${err.response?.data?.detail ?? err.message ?? "儲存失敗"}`, false);
@@ -4186,6 +4204,16 @@ export default function AdminPage() {
                         <div style={{ fontSize:11, color:"#9ca3af" }}>列表中的護理師優先使用個人比例，其他人套用全域預設</div>
                       </div>
                       <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                        {/* dirty 檢測:全域 ratio + 個別 overrides 任一變動即算未儲存 */}
+                        {(() => {
+                          const ratioDirty = savedRatio != null && (
+                            JSON.stringify(ratioForm) !== JSON.stringify(savedRatio) ||
+                            JSON.stringify(ratioOverrides) !== JSON.stringify(savedRatioOverrides)
+                          );
+                          return ratioDirty ? (
+                            <span style={{ fontSize:11, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>
+                          ) : null;
+                        })()}
                         <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
                           onClick={() => {
                             const taken = new Set(ratioOverrides.map(o => o.nurse_uid));
@@ -4195,14 +4223,22 @@ export default function AdminPage() {
                           }}
                           disabled={nurseUsers.filter(u => isRotationAttr(u.attr) && !ratioOverrides.some(o => o.nurse_uid === u.uid)).length === 0}
                         >＋ 新增</button>
-                        <button
-                          className="btn btn-primary"
-                          style={{ fontSize:12, padding:"4px 12px", opacity: savingRules === "ratio" ? 0.6 : 1 }}
-                          disabled={savingRules !== null}
-                          onClick={() => saveSchedulingRules("ratio")}
-                        >
-                          {savingRules === "ratio" ? "儲存中…" : "💾 儲存"}
-                        </button>
+                        {(() => {
+                          const ratioDirty = savedRatio != null && (
+                            JSON.stringify(ratioForm) !== JSON.stringify(savedRatio) ||
+                            JSON.stringify(ratioOverrides) !== JSON.stringify(savedRatioOverrides)
+                          );
+                          return (
+                            <button
+                              className="btn btn-primary"
+                              style={{ fontSize:12, padding:"4px 12px", opacity: (savingRules === "ratio" || !ratioDirty) ? 0.6 : 1 }}
+                              disabled={savingRules !== null || !ratioDirty}
+                              onClick={() => saveSchedulingRules("ratio")}
+                            >
+                              {savingRules === "ratio" ? "儲存中…" : "💾 儲存"}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -4903,10 +4939,22 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div style={{ display:"flex", alignItems:"center", gap:14 }}>
-              <button className="btn btn-primary" onClick={saveShiftConfig}>儲存班別設定</button>
-              <span style={{ fontSize:12, color:"#9ca3af" }}>儲存後立即套用至班表填寫</span>
-            </div>
+            {/* dirty 檢測:editXxxShifts vs workShifts/restShifts/offShifts(saveShiftConfig 成功後會同步) */}
+            {(() => {
+              const shiftsDirty = JSON.stringify(editWorkShifts) !== JSON.stringify(workShifts) ||
+                                  JSON.stringify(editRestShifts) !== JSON.stringify(restShifts) ||
+                                  JSON.stringify(editOffShifts) !== JSON.stringify(offShifts);
+              return (
+                <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+                  <button className="btn btn-primary"
+                    style={{ opacity: !shiftsDirty ? 0.6 : 1 }}
+                    disabled={!shiftsDirty}
+                    onClick={saveShiftConfig}>儲存班別設定</button>
+                  {shiftsDirty && <span style={{ fontSize:12, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                  <span style={{ fontSize:12, color:"#9ca3af" }}>儲存後立即套用至班表填寫</span>
+                </div>
+              );
+            })()}
           </div>
           );
         })()}

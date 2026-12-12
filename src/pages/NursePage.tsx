@@ -296,6 +296,7 @@ export default function NursePage() {
   // 本期「願意多放假」(當月限定,排完清空)
   const [wantMoreOff, setWantMoreOff] = useState(false);
   const [wantMoreOffBusy, setWantMoreOffBusy] = useState(false);
+  const [wantMoreOffExpanded, setWantMoreOffExpanded] = useState(false);
   // 想多休幾天(0=不要;1~3=強制多休 N 天)
   const [wantMoreOffDays, setWantMoreOffDays] = useState<number>(1);
 
@@ -492,7 +493,8 @@ export default function NursePage() {
 
   async function loadAll() {
     try {
-      // 優化:讀 localStorage 快取的 cycle → 進場立刻並行發 3 個 request(users + rules + schedules)
+      // 優化:/rules 最輕量,先單獨拿完立即渲染 header(cycleRange + 日期),
+      //      /users + /schedule 再並行後台載。首次登入從「全白」縮到「只缺表格資料」的時間明顯縮短。
       let cachedMonths: { year: number; month: number }[] = [];
       try {
         const cached = JSON.parse(localStorage.getItem("nurseCycleRange") || "null");
@@ -508,12 +510,15 @@ export default function NursePage() {
       } catch {}
       if (cachedMonths.length === 0) cachedMonths = [{ year, month }];
 
-      // 3 組 request 完全並行(schedule 用 cache 猜)
-      const [usersRes, rulesRes, ...cachedSchedResults] = await Promise.all([
-        api.get("/users"),
-        api.get("/rules"),
-        ...cachedMonths.map(({ year: y, month: m }) => api.get("/schedule", { params: { year: y, month: m } })),
-      ]);
+      // Stage 1:/rules 先拿,立刻 setRulesFetched 讓 header 顯示
+      const rulesPromise = api.get("/rules");
+      // Stage 2 預先發射(同步並行,但不 await):users + cache 猜的 schedule
+      const usersPromise = api.get("/users");
+      const cachedSchedPromise = Promise.all(
+        cachedMonths.map(({ year: y, month: m }) => api.get("/schedule", { params: { year: y, month: m } }))
+      );
+
+      const rulesRes = await rulesPromise;
 
       // 載入自訂班別 & 週期
       const r = rulesRes.data.rules ?? {};
@@ -567,6 +572,9 @@ export default function NursePage() {
             return Array.from(months.values());
           })()
         : [{ year, month }];
+
+      // Stage 2:等待 users + cached schedule 就緒(與 Stage 1 並行發射,此處才 await)
+      const [usersRes, cachedSchedResults] = await Promise.all([usersPromise, cachedSchedPromise]);
 
       // 若真實 cycle 與 cache 完全一致,直接用剛才並行拿到的 schedResults;否則補打真實所需月份
       const cachedKeys = new Set(cachedMonths.map(m => `${m.year}-${m.month}`));
@@ -1175,8 +1183,22 @@ export default function NursePage() {
 
           {/* 本期「這個月想多休 N 天」問卷區(當月限定、排完清空) */}
           {!iAmAdminStaff && (
-            <div style={{ background:"#fef3c7", border:"1px solid #fcd34d", borderRadius:10, padding:"12px 14px", margin:"10px 16px 0" }}>
-              <div style={{ fontSize:14, fontWeight:600, color:"#78350f", marginBottom:4 }}>這個月我想多放假</div>
+            <div style={{ margin:"10px 16px 0" }}>
+              <button
+                onClick={() => setWantMoreOffExpanded(v => !v)}
+                style={{
+                  background:"none", border:"none", padding:"4px 0", cursor:"pointer",
+                  display:"inline-flex", alignItems:"center", gap:6,
+                  color:"#78350f", fontSize:13, fontWeight:600, fontFamily:"inherit",
+                }}>
+                <span>這個月我想多放假</span>
+                {wantMoreOff && wantMoreOffDays > 0 && (
+                  <span style={{ fontSize:12, color:"#d97706", fontWeight:700 }}>+{wantMoreOffDays} 天</span>
+                )}
+                <span style={{ fontSize:10, color:"#92400e" }}>{wantMoreOffExpanded ? "▲" : "▼"}</span>
+              </button>
+              {wantMoreOffExpanded && (
+              <div style={{ background:"#fef3c7", border:"1px solid #fcd34d", borderRadius:10, padding:"12px 14px", marginTop:6 }}>
               <div style={{ fontSize:12, color:"#92400e", lineHeight:1.5, marginBottom:10 }}>
                 選 1~3 天,排班系統會強制讓你的 OFF 比應休多 N 天。<br/>僅這期有效,下期可重新設定。
               </div>
@@ -1214,6 +1236,8 @@ export default function NursePage() {
                   );
                 })}
               </div>
+              </div>
+              )}
             </div>
           )}
 

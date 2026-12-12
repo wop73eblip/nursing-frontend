@@ -4250,16 +4250,6 @@ export default function AdminPage() {
                         <div style={{ fontSize:11, color:"#9ca3af" }}>列表中的護理師優先使用個人比例，其他人套用全域預設</div>
                       </div>
                       <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                        {/* dirty 檢測:全域 ratio + 個別 overrides 任一變動即算未儲存 */}
-                        {(() => {
-                          const ratioDirty = savedRatio != null && (
-                            JSON.stringify(ratioForm) !== JSON.stringify(savedRatio) ||
-                            JSON.stringify(ratioOverrides) !== JSON.stringify(savedRatioOverrides)
-                          );
-                          return ratioDirty ? (
-                            <span style={{ fontSize:11, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>
-                          ) : null;
-                        })()}
                         <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
                           onClick={() => {
                             const taken = new Set(ratioOverrides.map(o => o.nurse_uid));
@@ -4269,22 +4259,6 @@ export default function AdminPage() {
                           }}
                           disabled={nurseUsers.filter(u => isRotationAttr(u.attr) && !ratioOverrides.some(o => o.nurse_uid === u.uid)).length === 0}
                         >＋ 新增</button>
-                        {(() => {
-                          const ratioDirty = savedRatio != null && (
-                            JSON.stringify(ratioForm) !== JSON.stringify(savedRatio) ||
-                            JSON.stringify(ratioOverrides) !== JSON.stringify(savedRatioOverrides)
-                          );
-                          return (
-                            <button
-                              className="btn btn-primary"
-                              style={{ fontSize:12, padding:"4px 12px", opacity: (savingRules === "ratio" || !ratioDirty) ? 0.6 : 1 }}
-                              disabled={savingRules !== null || !ratioDirty}
-                              onClick={() => saveSchedulingRules("ratio")}
-                            >
-                              {savingRules === "ratio" ? "儲存中…" : "💾 儲存"}
-                            </button>
-                          );
-                        })()}
                       </div>
                     </div>
 
@@ -4444,6 +4418,26 @@ export default function AdminPage() {
                     </div>
                   )}
 
+                  {/* 統一底部儲存列 */}
+                  {(() => {
+                    const ratioDirty = savedRatio != null && (
+                      JSON.stringify(ratioForm) !== JSON.stringify(savedRatio) ||
+                      JSON.stringify(ratioOverrides) !== JSON.stringify(savedRatioOverrides)
+                    );
+                    return (
+                      <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                        {ratioDirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                        <button
+                          className="btn btn-primary"
+                          style={{ padding:"8px 24px", fontSize:14, opacity: (savingRules === "ratio" || !ratioDirty) ? 0.6 : 1 }}
+                          disabled={savingRules !== null || !ratioDirty}
+                          onClick={() => saveSchedulingRules("ratio")}
+                        >
+                          {savingRules === "ratio" ? "儲存中…" : "💾 儲存輪班比例"}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -4459,15 +4453,6 @@ export default function AdminPage() {
                   <button className="btn btn-outline" style={{ fontSize:12, padding:"4px 12px" }}
                     onClick={() => setTermDialog({ uid: "", date: cycle.start_date || "" })}>
                     ＋ 新增
-                  </button>
-                  <button
-                    className="btn btn-primary"
-                    style={{ fontSize:12, padding:"4px 12px", opacity: savingTerm ? 0.6 : 1 }}
-                    disabled={savingTerm || Object.keys(termStaged).length === 0}
-                    onClick={flushTermStaged}
-                    title={Object.keys(termStaged).length === 0 ? "沒有未儲存變更" : `儲存 ${Object.keys(termStaged).length} 筆變更`}
-                  >
-                    {savingTerm ? "儲存中…" : "💾 儲存"}
                   </button>
                 </div>
               </div>
@@ -4526,6 +4511,24 @@ export default function AdminPage() {
                     </table>
                   </div>
                 )}
+                {/* 統一底部儲存列 */}
+                {(() => {
+                  const termDirty = Object.keys(termStaged).length > 0;
+                  return (
+                    <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                      {termDirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存 ({Object.keys(termStaged).length} 筆)</span>}
+                      <button
+                        className="btn btn-primary"
+                        style={{ padding:"8px 24px", fontSize:14, opacity: (savingTerm || !termDirty) ? 0.6 : 1 }}
+                        disabled={savingTerm || !termDirty}
+                        onClick={flushTermStaged}
+                        title={!termDirty ? "沒有未儲存變更" : `儲存 ${Object.keys(termStaged).length} 筆變更`}
+                      >
+                        {savingTerm ? "儲存中…" : "💾 儲存人員去留"}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -4991,12 +4994,12 @@ export default function AdminPage() {
                                   JSON.stringify(editRestShifts) !== JSON.stringify(restShifts) ||
                                   JSON.stringify(editOffShifts) !== JSON.stringify(offShifts);
               return (
-                <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+                <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                  {shiftsDirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
                   <button className="btn btn-primary"
-                    style={{ opacity: !shiftsDirty ? 0.6 : 1 }}
+                    style={{ padding:"8px 24px", fontSize:14, opacity: !shiftsDirty ? 0.6 : 1 }}
                     disabled={!shiftsDirty}
-                    onClick={saveShiftConfig}>儲存班別設定</button>
-                  {shiftsDirty && <span style={{ fontSize:12, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                    onClick={saveShiftConfig}>💾 儲存班別設定</button>
                   <span style={{ fontSize:12, color:"#9ca3af" }}>儲存後立即套用至班表填寫</span>
                 </div>
               );

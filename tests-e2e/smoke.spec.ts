@@ -35,10 +35,10 @@ test.describe('已登入 admin', () => {
 
   test('「排班規則」tab 顯示關鍵設定', async ({ page }) => {
     await clickTab(page, '排班規則');
-    // 應該看到「一例一休」「應休優先」「應休縮減公平硬性」這幾個 checkbox
+    // 應該看到「一例一休」「應休優先」「應休縮減差距硬性」這幾個 checkbox
     await expect(page.locator('text=/一例一休/').first()).toBeVisible();
     await expect(page.locator('text=/應休優先/').first()).toBeVisible();
-    await expect(page.locator('text=/應休縮減公平硬性/').first()).toBeVisible();
+    await expect(page.locator('text=/應休縮減差距硬性/').first()).toBeVisible();
   });
 
   test('「排班規則」內能展開「進階調參」看 penalty 欄位', async ({ page }) => {

@@ -25,7 +25,7 @@ TEST_BASE_URL=http://localhost:5173 npx playwright test
 ### `smoke.spec.ts`(純讀取,不動 DB;共 8 個 test,~10 秒)
 - 未登入導向登入頁
 - 主頁能看到 7 個主 tab
-- 「排班規則」顯示關鍵 checkbox(一例一休、應休優先、應休縮減公平硬性)
+- 「排班規則」顯示關鍵 checkbox(一例一休、應休優先、應休縮減差距硬性)
 - 「排班規則」內能展開「進階調參」看 penalty 欄位
 - 「規則總覽」列出 H1/H2/H14/H20
 - 「一鍵生成」顯示生成前確認清單 + 人力試算

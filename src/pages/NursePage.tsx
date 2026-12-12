@@ -1104,6 +1104,17 @@ export default function NursePage() {
         .legend-dot { display: inline-flex; align-items: center; gap: 4px; }
         .legend-box { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid; flex-shrink: 0; }
 
+        /* 骨架屏脈動動畫,給 /rules 或 /users 載入中時顯示 */
+        @keyframes skel-pulse {
+          0%, 100% { background-color: #e5e7eb; }
+          50% { background-color: #f3f4f6; }
+        }
+        .skel {
+          animation: skel-pulse 1.4s ease-in-out infinite;
+          border-radius: 4px;
+          display: inline-block;
+        }
+
         @media (max-width: 480px) {
           .th-name, .td-name, .td-name-off { width: 56px; min-width: 56px; font-size: 11px; padding: 6px 7px; }
           .th-attr, .td-attr { left: 56px; width: 28px; min-width: 28px; font-size: 9px; }
@@ -1167,7 +1178,10 @@ export default function NursePage() {
                   })()}
                 </>
               ) : !rulesFetched ? (
-                <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>載入中…</div>
+                <div style={{ marginTop: 4 }}>
+                  <div className="skel" style={{ height: 22, width: 220 }} />
+                  <div className="skel" style={{ height: 14, width: 150, marginTop: 6 }} />
+                </div>
               ) : null}
               <div style={{ fontSize: 12, color: "#9ca3af", marginTop: 2 }}>
                 藍色列為您的班表，點格子可填寫；其他同事為唯讀

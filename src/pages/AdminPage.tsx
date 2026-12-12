@@ -563,11 +563,13 @@ export default function AdminPage() {
     deadline_time: string;
     holiday_days: number;
     holiday_dates: string[];   // 國定假日實際日期清單 YYYY-MM-DD,目前僅用於離職者在職期間國定假日分攤
+    nurse_pred_blocked_dates: string[];  // 禁止護理師預班日期(ISO YYYY-MM-DD),護理師那天格子不開放填寫
   };
   const CYCLE_DEFAULT: CycleState = {
     start_date: "", end_date: "", period_days: 28,
     deadline_date: "", deadline_time: "23:59", holiday_days: 0,
     holiday_dates: [],
+    nurse_pred_blocked_dates: [],
   };
   // 若 localStorage 有 cache 則首個 render 直接是最後一次的 cycle（不 flash）
   const _hasCachedCycle = (() => {
@@ -1377,6 +1379,7 @@ export default function AdminPage() {
                 : prev.period_days
             ),
             holiday_dates: Array.isArray(r.cycle.holiday_dates) ? r.cycle.holiday_dates : [],
+            nurse_pred_blocked_dates: Array.isArray(r.cycle.nurse_pred_blocked_dates) ? r.cycle.nurse_pred_blocked_dates : [],
           };
           setSavedCycle(merged);
           // 快取到 localStorage 供下次登入即刻 hydrate（避免載入 flash）
@@ -1814,6 +1817,12 @@ export default function AdminPage() {
         newScheduling = { ...rulesForm, special_dates: filteredSpecial };
         payload.scheduling = newScheduling;
         payload.shift_restrictions = newRestrictions;
+        // 禁止預班日期:換週期時過濾掉超出新週期範圍的
+        const origBlocked = cycle.nurse_pred_blocked_dates || [];
+        const filteredBlocked = origBlocked.filter(d => inCycle(d));
+        if (filteredBlocked.length !== origBlocked.length) {
+          payload.cycle = { ...cycle, nurse_pred_blocked_dates: filteredBlocked };
+        }
       }
       await api.post("/rules", { rules: payload });
       setSavedCycle(cycle);
@@ -3490,13 +3499,72 @@ export default function AdminPage() {
                     )}
                   </div>
 
+                  {/* ── 禁止護理師預班日期 */}
+                  <div className="setting-section">
+                    <div className="setting-title">🚫 禁止護理師預班日期</div>
+                    <div style={{ fontSize:12, color:"#6b7280", marginBottom:8, lineHeight:1.5 }}>
+                      填入的日期,護理師預班表那格會變灰色無法點選。<br/>
+                      已存在的預班資料會保留,只是不能再改。換週期時會自動清理超出新週期範圍的日期。
+                    </div>
+                    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                      {(cycle.nurse_pred_blocked_dates || []).map((d, i) => (
+                        <div key={i} style={{ display:"flex", gap:6, alignItems:"center" }}>
+                          <input
+                            className="finput"
+                            type="date"
+                            value={d}
+                            min={cycle.start_date || undefined}
+                            max={cycle.end_date || undefined}
+                            onChange={e => {
+                              const v = e.target.value;
+                              setCycle(p => {
+                                const arr = [...(p.nurse_pred_blocked_dates || [])];
+                                arr[i] = v;
+                                return { ...p, nurse_pred_blocked_dates: arr };
+                              });
+                            }}
+                            style={{ maxWidth:200 }}
+                          />
+                          {d && (
+                            <span style={{ fontSize:12, color:"#1d4ed8", fontWeight:500 }}>
+                              {fmtDateDay(d)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setCycle(p => ({
+                              ...p,
+                              nurse_pred_blocked_dates: (p.nurse_pred_blocked_dates || []).filter((_, idx) => idx !== i),
+                            }))}
+                            style={{
+                              padding:"4px 10px", fontSize:12, background:"#fee2e2",
+                              color:"#991b1b", border:"1px solid #fecaca", borderRadius:6,
+                              cursor:"pointer", fontFamily:"inherit",
+                            }}>刪除</button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setCycle(p => ({
+                          ...p,
+                          nurse_pred_blocked_dates: [...(p.nurse_pred_blocked_dates || []), ""],
+                        }))}
+                        style={{
+                          padding:"6px 12px", fontSize:13, background:"#eff6ff",
+                          color:"#1d4ed8", border:"1px dashed #93c5fd", borderRadius:7,
+                          cursor:"pointer", alignSelf:"flex-start", fontFamily:"inherit",
+                        }}>+ 新增禁止日期</button>
+                    </div>
+                  </div>
+
                   {(() => {
                     const dirty = !!savedCycle && (
                       savedCycle.start_date !== cycle.start_date ||
                       savedCycle.end_date !== cycle.end_date ||
                       savedCycle.period_days !== cycle.period_days ||
                       savedCycle.deadline_date !== cycle.deadline_date ||
-                      savedCycle.deadline_time !== cycle.deadline_time
+                      savedCycle.deadline_time !== cycle.deadline_time ||
+                      JSON.stringify(savedCycle.nurse_pred_blocked_dates || []) !== JSON.stringify(cycle.nurse_pred_blocked_dates || [])
                     );
                     return (
                       <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>

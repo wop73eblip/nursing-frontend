@@ -291,6 +291,7 @@ export default function NursePage() {
   const [toastErr, setToastErr] = useState(false);
   const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [lockFirstDay, setLockFirstDay] = useState(true);
+  const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [restrictFirstWeekend, setRestrictFirstWeekend] = useState(true);
   const [maxPredDays, setMaxPredDays] = useState(0);   // 預班上限（白班/小夜/大夜/OFF 天數），0＝不限
   // 本期「願意多放假」(當月限定,排完清空)
@@ -528,6 +529,7 @@ export default function NursePage() {
       setLockFirstDay(r.scheduling?.lock_first_day ?? true);
       setRestrictFirstWeekend(r.scheduling?.restrict_first_weekend ?? true);
       setMaxPredDays(Number(r.scheduling?.max_off_days ?? 0));
+      setBlockedDates(Array.isArray(r.cycle?.nurse_pred_blocked_dates) ? r.cycle.nurse_pred_blocked_dates : []);
       // 本期「願意多放假」名單:判斷自己是否已在裡面,並讀 per-uid N 天數
       const _exList: string[] = Array.isArray(r.extra_off_this_cycle) ? r.extra_off_this_cycle : [];
       const _daysMap: Record<string, number> = (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") ? r.extra_off_days_by_uid : {};
@@ -755,6 +757,18 @@ export default function NursePage() {
   async function batchSwipeSave(dates: string[], shift: string | null) {
     setSwipePopup(null);
     setSwipeDates(new Set());
+    // 禁止預班日期:過濾掉管理員標為禁止的日期(swipe range 跨過時可能被包進來)
+    const blockedSet = new Set(blockedDates);
+    const skippedCount = dates.filter(d => blockedSet.has(d)).length;
+    dates = dates.filter(d => !blockedSet.has(d));
+    if (skippedCount > 0 && dates.length === 0) {
+      showToast(`✗ 選取範圍全部是禁止預班日期`, true);
+      setBatchPopup(null); setCtrlSelected(new Set()); setShiftRange(new Set());
+      return;
+    }
+    if (skippedCount > 0) {
+      showToast(`⚠ 已跳過 ${skippedCount} 個禁止預班日期`, true);
+    }
     // 首個週末硬擋：填 OFF 會導致第一個週六+週日同時 OFF → 不讓填
     if (shift === "OFF" && firstWeekendBlocked(dates)) {
       showToast("✗ 不可將週期第一個週六、週日同時預休");
@@ -1325,6 +1339,9 @@ export default function NursePage() {
                         // 屬性不符（只對自己判斷）
                         const mismatch  = isMe ? !!attrMismatchMsg(shift ?? "", myAttr, allOffShifts) : false;
                         const isDay1Locked = lockFirstDay && cycleRange && d === cycleRange.start;
+                        const isBlockedByAdmin = isMe && blockedDates.includes(d);
+                        // 管理員禁止預班的日期:等同第一天鎖定行為(灰底、不可點),但 icon 不同
+                        const isLockedAny = isDay1Locked || isBlockedByAdmin;
                         // 管理員填入：updated_by 不是本人
                         const isAdminFilled = !!shift && !!entry?.updated_by && entry.updated_by !== n.uid;
 
@@ -1336,6 +1353,7 @@ export default function NursePage() {
 
                         const title = !isMe ? undefined
                           : isDay1Locked ? "第一天已鎖定，無法修改"
+                          : isBlockedByAdmin ? "本日不開放預班(管理員設定)"
                           : mismatch ? `⚠ 與輪班屬性「${myAttr}」不符，點擊可修改`
                           : confirmed ? "已確認送出，點擊可申請修改"
                           : shift ? "已填入（待確認），點擊修改"
@@ -1353,10 +1371,10 @@ export default function NursePage() {
                             title={isTerm ? `${n.name} 已於 ${termAt} 離職` : undefined}>
                             <span
                               className={finalCls + swipeCls + ctrlShiftCls}
-                              style={isMe && !isSuperAdmin && !isDay1Locked && !isTerm ? { ...style, touchAction: "pan-y" } : style}
-                              data-date={isMe && !isDay1Locked && !isTerm ? d : undefined}
-                              data-ni={isMe && !isDay1Locked && !isTerm ? String(ni) : undefined}
-                              onClick={isMe && !isSuperAdmin && !isDay1Locked && !isTerm ? (e) => {
+                              style={isMe && !isSuperAdmin && !isLockedAny && !isTerm ? { ...style, touchAction: "pan-y" } : style}
+                              data-date={isMe && !isLockedAny && !isTerm ? d : undefined}
+                              data-ni={isMe && !isLockedAny && !isTerm ? String(ni) : undefined}
+                              onClick={isMe && !isSuperAdmin && !isLockedAny && !isTerm ? (e) => {
                                 if (e.ctrlKey || e.metaKey) {
                                   e.preventDefault();
                                   setCtrlSelected(prev => {
@@ -1387,11 +1405,12 @@ export default function NursePage() {
                                 setShiftAnchor({ date: d, shift: mySchedule[d]?.shift ?? "" });
                                 openCell(d);
                               } : undefined}
-                              onTouchStart={isMe && !isSuperAdmin && !isDay1Locked ? (e) => handleCellTouchStart(e, d, ni) : undefined}
+                              onTouchStart={isMe && !isSuperAdmin && !isLockedAny ? (e) => handleCellTouchStart(e, d, ni) : undefined}
                               title={title}
                             >
                               {shift ?? (isMe ? "+" : "")}
                               {isDay1Locked && !shift && isMe && <span style={{ fontSize: 8, opacity: .5 }}>🔒</span>}
+                              {isBlockedByAdmin && !shift && isMe && <span style={{ fontSize: 8, opacity: .5 }}>🚫</span>}
                             </span>
                           </td>
                         );

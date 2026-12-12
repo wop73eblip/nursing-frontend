@@ -4112,6 +4112,14 @@ export default function AdminPage() {
                                 const isOverride = v !== undefined && v !== null && Number(v) !== m.def;
                                 // 顯示時去掉代號前綴(S1/H14 等),只保留語意名稱
                                 const text = m.label.replace(/^[HSLR]\d+\s+/, "");
+                                // 從 label 擷取代號判斷硬/軟規則,給 key 標籤上色
+                                // H 開頭=硬(粉紅底),S/L/R 開頭=軟(淡紫底);H14 是軟規則特例
+                                const codeMatch = m.label.match(/^([HSLR]\d+)\s+/);
+                                const codePrefix = codeMatch?.[1] || "";
+                                const SOFT_H_CODES = new Set(["H14"]);
+                                const isHard = codePrefix.startsWith("H") && !SOFT_H_CODES.has(codePrefix);
+                                const keyBg = isHard ? "#fee2e2" : "#eef2ff";
+                                const keyFg = isHard ? "#991b1b" : "#4f46e5";
                                 const expanded = advExpanded.has(m.key);
                                 const toggleExpand = () => {
                                   setAdvExpanded(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; });
@@ -4157,7 +4165,7 @@ export default function AdminPage() {
                                           <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌃</span>
                                         </div>
                                         <div style={{ fontSize:11, color:"#64748b", marginTop:8, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
-                                          <span style={{ fontFamily:"monospace", fontSize:10 }}>{m.key}</span>
+                                          <span style={{ fontFamily:"monospace", fontSize:10, background:keyBg, color:keyFg, padding:"1px 5px", borderRadius:3 }} title={isHard ? "硬規則" : "軟規則"}>{m.key}</span>
                                           <span>· 預設 {m.def}</span>
                                           <span style={{ flex:1 }} />
                                           <button
@@ -4179,7 +4187,7 @@ export default function AdminPage() {
                             </div>
                           )}
                           <div style={{ fontSize:11, color:"#64748b", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, padding:"6px 10px" }}>
-                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。黃底=個人覆蓋值(非預設)。
+                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。黃底=個人覆蓋值(非預設)。展開後代碼顏色:粉紅=硬規則、淡紫=軟規則。
                           </div>
                         </div>
                       </div>

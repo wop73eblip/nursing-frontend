@@ -28,7 +28,6 @@ export default function HomePage() {
   const nav = useNavigate();
   const user = getAuth();
   const isSuperadmin = user?.role === "superadmin";
-  const isAdminLike = ["admin", "superadmin", "dual"].includes(user?.role ?? "");
 
   const [modules, setModules] = useState<ModuleCard[]>(() => {
     try { const c = localStorage.getItem("homeModules"); if (c) return JSON.parse(c); } catch {}
@@ -47,7 +46,7 @@ export default function HomePage() {
 
   function openModule(m: ModuleCard) {
     if (!m.enabled) return;
-    if (m.key === "data" && !isAdminLike) return; // 學習系統僅管理員可進入
+    if (m.key === "data" && !isSuperadmin) return; // 學習系統僅超級管理員可進入
     if (m.key === "schedule") {
       nav(["nurse", "dual"].includes(user?.role ?? "") ? "/nurse" : "/admin");
     } else if (m.key === "data") {
@@ -62,10 +61,12 @@ export default function HomePage() {
     nav("/login", { replace: true });
   }
 
+  // 學習系統(data)僅 superadmin 可見;普通護理師/admin/dual 過濾掉
   // superadmin 額外看到「系統卡片」入口卡（不寫進 /home-config，只在 UI 追加）
+  const visibleModules = isSuperadmin ? modules : modules.filter(m => m.key !== "data");
   const displayModules: ModuleCard[] = isSuperadmin
-    ? [...modules, { key: "sys-cards", title: "系統卡片", tagline: "設定各系統首頁卡片", image: "", enabled: true }]
-    : modules;
+    ? [...visibleModules, { key: "sys-cards", title: "系統卡片", tagline: "設定各系統首頁卡片", image: "", enabled: true }]
+    : visibleModules;
 
   return (
     <>
@@ -161,9 +162,8 @@ export default function HomePage() {
         <div className="hp-grid">
           {displayModules.map(m => {
             const ic = ICON[m.key] ?? { emoji: "📦", bg: "#eef2f7" };
-            const lockedForUser = m.key === "data" && !isAdminLike;
-            const showLock = m.key === "sys-cards" || lockedForUser;
-            const effectiveEnabled = m.enabled && !lockedForUser;
+            const showLock = m.key === "sys-cards";
+            const effectiveEnabled = m.enabled;
             return (
               <div
                 key={m.key}
@@ -171,7 +171,6 @@ export default function HomePage() {
                 onClick={() => openModule(m)}
                 role="button"
                 aria-disabled={!effectiveEnabled}
-                title={lockedForUser ? "僅管理員可進入" : undefined}
               >
                 {!m.enabled && <span className="hp-soon">即將推出</span>}
                 {showLock && <span className="hp-lock">🔒</span>}

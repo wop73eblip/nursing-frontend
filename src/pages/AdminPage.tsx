@@ -652,7 +652,6 @@ export default function AdminPage() {
   // 進階調參:懲罰值 & 求解器參數（後台 UI 可調,存 rules.penalties;優先序 DB > env > 硬編 default）
   const [penaltyForm, setPenaltyForm] = useState<Record<string, number>>({});
   // 進階調參 tip 展開狀態(手機沒有 hover,改用點 ℹ 開合);記錄哪些 key 展開
-  const [tipOpen, setTipOpen] = useState<Set<string>>(new Set());
   // 排班規則子分頁 (basic=基本 / leave=休假與連班 / advanced=進階調參)
   const [rulesSubTab, setRulesSubTab] = useState<"basic" | "leave" | "advanced">("basic");
   // 進階調參 搜尋 + 分類 chip

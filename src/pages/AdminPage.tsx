@@ -4042,8 +4042,8 @@ export default function AdminPage() {
                     ];
                     const cats = Array.from(new Set(PENALTY_META.map(m => m.cat)));
                     // 常用 5 類(其他摺進「更多」);搜尋模式下不受此限制
-                    const PRIMARY_CATS = ["S1 順班", "S4 比例/公平", "S2 孤立日", "S5 休假公平", "求解器"];
-                    const primaryCats = cats.filter(c => PRIMARY_CATS.includes(c));
+                    const PRIMARY_CATS = ["S1 順班", "S4 比例/公平", "S8-S11 塊狀", "S5 休假公平", "S2 孤立日", "求解器"];
+                    const primaryCats = PRIMARY_CATS.filter(c => cats.includes(c));
                     const moreCats = cats.filter(c => !PRIMARY_CATS.includes(c));
                     const q = advSearch.trim().toLowerCase();
                     const filtered = PENALTY_META.filter(m => {

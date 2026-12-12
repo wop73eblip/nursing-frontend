@@ -292,7 +292,6 @@ const PENALTY_LABELS: Record<string, string> = {
   ISOLATED_MAX_TOTAL: "全體孤立日總數硬上限",
   ISO_MAX_PER_NURSE: "全職孤立日硬上限(H18)",
   ISO_MAX_PER_NURSE_HT: "半職孤立日硬上限(H18)",
-  WEEKLY_OFF_OVER_PENALTY: "週休平均(S7)",
   FIX_PENALTY: "固定班偏離(S3)",
   ULTRA_SHORT_BLOCK_PENALTY: "超短塊 1 天罰(S8)",
   SHORT_BLOCK_PENALTY: "短塊 2 天罰(S8)",
@@ -4018,7 +4017,6 @@ export default function AdminPage() {
                       { key:"ISOLATED_MAX_TOTAL",     label:"全體孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"S2 孤立日", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },
                       { key:"ISO_MAX_PER_NURSE",      label:"H18 全職孤立日硬上限",def:2,   min:-1, max:10,   cat:"S2 孤立日", tip:"H18:每位全職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 2" },
                       { key:"ISO_MAX_PER_NURSE_HT",   label:"H18 半職孤立日硬上限",def:1,   min:-1, max:10,   cat:"S2 孤立日", tip:"H18:每位半職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 1" },
-                      { key:"WEEKLY_OFF_OVER_PENALTY",label:"S7 週休平均",      def:500,  min:0, max:20000, cat:"S7 週休平均",   tip:"S7:全職每週 OFF 超過動態門檻時以凸性 3 層罰,逼每週休假平均分佈(例:10 天 OFF 偏向 3,3,2,2 而非 4,2,2,2)。半職不套用" },
                       { key:"FIX_PENALTY",            label:"S3 固定班偏離",     def:500,  min:0, max:20000, cat:"S3 固定班",   tip:"S3:固定班偏離其班種每格罰(與 H10 硬上限 ≤2 格並存)" },
                       { key:"ULTRA_SHORT_BLOCK_PENALTY", label:"S8 超短塊(1天)罰",  def:3000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S8:同種班連續只 1 天(前後都不是同班)每塊罰;比 2 天塊更痛;全職套用" },
                       { key:"SHORT_BLOCK_PENALTY",    label:"S8 短塊(2天)罰",     def:800,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S8:同種班連續 2 天每塊罰;比 1 天塊輕;全職套用" },
@@ -4686,7 +4684,6 @@ export default function AdminPage() {
           const _dist = P("DIST_PENALTY", 900);
           const _skSpread = P("SKILL_SPREAD_PENALTY", 400);
           const _mentor = P("MENTOR_FOLLOW_PENALTY", 5000);
-          const _weeklyOff = P("WEEKLY_OFF_OVER_PENALTY", 500);
           const _shortBlk = P("SHORT_BLOCK_PENALTY", 2000);
           const _midRew = P("MID_BLOCK_REWARD", 500);
           const _longBlk = P("LONG_BLOCK_PENALTY", 800);
@@ -4700,7 +4697,6 @@ export default function AdminPage() {
             { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(±(ra+rb-1)甜蜜區,硬上限 ±2 見 H13);對每對班種各罰", penalty:`+${_dist} / 單位` },
             { no:"S5", title:"應休縮減差距", desc:"各護理師縮減幅度差距(配合 R2)", penalty:`+${_skSpread}` },
             { no:"S6", title:"新人跟隨導師", desc:"新人每天與導師不同班每格扣分;懲罰值高於 S1/S4,確保跟得住。遇新人自己請假可彈性偏離", penalty:`+${_mentor} / 天` },
-            { no:"S7", title:"週休平均", desc:"全職每週 OFF 超過動態門檻時以凸性 3 層罰,逼每週休假平均分佈(例:10 天 OFF 偏向 3,3,2,2 而非 4,2,2,2)。配合 H6 典型週收斂為剛好 2 天。半職不套用", penalty:`+${_weeklyOff} × 3 層` },
             { no:"S8", title:"短塊懲罰(塊狀化,階梯)", desc:"同種上班班(D/E/N 各自)連續 1-2 天算「短塊」,階梯罰:1 天塊罰 × 2、2 天塊罰 × 1(越短越痛,solver 優先消滅 1 天塊)。全職套用;OFF/半/V/員/喪等會斷開塊", penalty:`1天+${_shortBlk*2} / 2天+${_shortBlk}` },
             { no:"S9", title:"中塊獎勵(甜蜜區)", desc:"同種班連續 3-4 天算「中塊」,每個獎勵(負罰)。solver 會主動堆中塊而非只是「避免短塊」的副作用", penalty:`-${_midRew} / 塊` },
             { no:"S10", title:"長塊懲罰(疲勞管理)", desc:"同種班連續 ≥5 天算「長塊」。避免連上太久疲勞(H9 連上限預設 5 天已硬擋更長)", penalty:`+${_longBlk} / 塊` },

@@ -4056,8 +4056,7 @@ export default function AdminPage() {
                         || m.tip.toLowerCase().includes(q)
                         || m.cat.toLowerCase().includes(q);
                     });
-                    // 搜尋模式 / 選了「更多」裡的分類 → 強制展開所有 row 細節
-                    const forceExpandAll = !!q || (advCat !== "all" && !PRIMARY_CATS.includes(advCat));
+                    // 一律由用戶手動點 ⌄ 展開(搜尋或選分類都不自動展開)
                     return (
                       <div style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:10, padding:"12px 14px" }}>
                         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
@@ -4113,9 +4112,8 @@ export default function AdminPage() {
                                 const code = codeMatch?.[1] || "";
                                 const text = codeMatch?.[2] || m.label;
                                 const isHard = code.startsWith("H");
-                                const expanded = forceExpandAll || advExpanded.has(m.key);
+                                const expanded = advExpanded.has(m.key);
                                 const toggleExpand = () => {
-                                  if (forceExpandAll) return;
                                   setAdvExpanded(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; });
                                 };
                                 const inputEl = (
@@ -4144,10 +4142,7 @@ export default function AdminPage() {
                                         onClick={toggleExpand}
                                         style={{ display:"grid", gridTemplateColumns:"1fr 90px 24px", gap:10, padding:"10px 4px", borderBottom:"1px solid #f1f5f9", alignItems:"center", cursor:"pointer" }}
                                       >
-                                        <div style={{ fontSize:13, color:"#1f2937", display:"flex", alignItems:"center", gap:6 }}>
-                                          {isOverride && <span style={{ width:6, height:6, borderRadius:"50%", background:"#f59e0b", flexShrink:0 }} title="已覆蓋預設值" />}
-                                          {text}
-                                        </div>
+                                        <div style={{ fontSize:13, color:"#1f2937" }}>{text}</div>
                                         {inputEl}
                                         <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌄</span>
                                       </div>
@@ -4155,15 +4150,11 @@ export default function AdminPage() {
                                       <div style={{ background:"#fafafa", borderBottom:"1px solid #f1f5f9", padding:"10px 10px 12px", margin:"0 -10px" }}>
                                         <div
                                           onClick={toggleExpand}
-                                          style={{ display:"grid", gridTemplateColumns:"1fr 90px 24px", gap:10, alignItems:"center", cursor: forceExpandAll ? "default" : "pointer" }}
+                                          style={{ display:"grid", gridTemplateColumns:"1fr 90px 24px", gap:10, alignItems:"center", cursor:"pointer" }}
                                         >
-                                          <div style={{ fontSize:13, fontWeight:500, color:"#1f2937", display:"flex", alignItems:"center", gap:6 }}>
-                                            {isOverride && <span style={{ width:6, height:6, borderRadius:"50%", background:"#f59e0b", flexShrink:0 }} />}
-                                            {text}
-                                          </div>
+                                          <div style={{ fontSize:13, fontWeight:500, color:"#1f2937" }}>{text}</div>
                                           {inputEl}
-                                          {!forceExpandAll && <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌃</span>}
-                                          {forceExpandAll && <span />}
+                                          <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌃</span>
                                         </div>
                                         <div style={{ fontSize:11, color:"#64748b", marginTop:8, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
                                           {code && (

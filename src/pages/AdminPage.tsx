@@ -4072,7 +4072,7 @@ export default function AdminPage() {
                           {/* 分類 chip:預設只顯示 5 常用 + 更多 */}
                           <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
                             {(() => {
-                              const showCats = advShowMoreCats ? cats : primaryCats;
+                              const showCats = advShowMoreCats ? [...primaryCats, ...moreCats] : primaryCats;
                               const items: Array<[string, string]> = [["all","全部"] as [string, string]].concat(showCats.map(c => [c, c] as [string, string]));
                               return items.map(([val, label]) => {
                                 const active = advCat === val;

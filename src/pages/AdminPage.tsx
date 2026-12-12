@@ -658,6 +658,10 @@ export default function AdminPage() {
   // 進階調參 搜尋 + 分類 chip
   const [advSearch, setAdvSearch] = useState<string>("");
   const [advCat, setAdvCat] = useState<string>("all");
+  // 哪些 row 展開顯示細節(代號/key/預設/說明/重置)
+  const [advExpanded, setAdvExpanded] = useState<Set<string>>(new Set());
+  // 「更多分類」是否展開顯示全部 17 類(預設只顯示常用 5 類 + 更多)
+  const [advShowMoreCats, setAdvShowMoreCats] = useState<boolean>(false);
   // 懲罰值已儲存快照 — 做 dirty indicator 比對用
   const [savedPenalty, setSavedPenalty] = useState<Record<string, number>>({});
   // 一鍵生成的取消機制：abortRef 中止當下正在跑的 axios,cancelRef flag 讓迴圈到下個 profile 前就 break
@@ -4000,6 +4004,10 @@ export default function AdminPage() {
                       { key:"LOCAL_RESOLVE_MIN_GAP",  label:"觸發gap閾值(%)", def:20,  min:0, max:200,   cat:"求解器",   tip:"主 solve 完成後 gap 超過此值才啟動局部 re-solve;過低會頻繁觸發浪費時間" },
                     ];
                     const cats = Array.from(new Set(PENALTY_META.map(m => m.cat)));
+                    // 常用 5 類(其他摺進「更多」);搜尋模式下不受此限制
+                    const PRIMARY_CATS = ["S1 順班", "S4 比例/公平", "S2 孤立日", "R2 休假配額", "求解器"];
+                    const primaryCats = cats.filter(c => PRIMARY_CATS.includes(c));
+                    const moreCats = cats.filter(c => !PRIMARY_CATS.includes(c));
                     const q = advSearch.trim().toLowerCase();
                     const filtered = PENALTY_META.filter(m => {
                       if (advCat !== "all" && m.cat !== advCat) return false;
@@ -4009,6 +4017,8 @@ export default function AdminPage() {
                         || m.tip.toLowerCase().includes(q)
                         || m.cat.toLowerCase().includes(q);
                     });
+                    // 搜尋模式 / 選了「更多」裡的分類 → 強制展開所有 row 細節
+                    const forceExpandAll = !!q || (advCat !== "all" && !PRIMARY_CATS.includes(advCat));
                     return (
                       <div style={{ background:"#f8fafc", border:"1px solid #e2e8f0", borderRadius:10, padding:"12px 14px" }}>
                         <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
@@ -4023,21 +4033,32 @@ export default function AdminPage() {
                             <button className="btn btn-sm btn-gray"
                               onClick={() => setPenaltyForm({})}>全部重置</button>
                           </div>
-                          {/* 分類 chip */}
+                          {/* 分類 chip:預設只顯示 5 常用 + 更多 */}
                           <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
-                            {([["all","全部"] as [string, string]].concat(cats.map(c => [c, c] as [string, string]))).map(([val, label]) => {
-                              const active = advCat === val;
-                              const count = val === "all" ? PENALTY_META.length : PENALTY_META.filter(m => m.cat === val).length;
-                              return (
-                                <span key={val} onClick={() => setAdvCat(val)} style={{
-                                  fontSize:11, padding:"3px 10px", borderRadius:999,
-                                  border:`1px solid ${active ? "#2563eb" : "#e5e7eb"}`,
-                                  background: active ? "#2563eb" : "#fff",
-                                  color: active ? "#fff" : "#6b7280",
-                                  cursor:"pointer", userSelect:"none", whiteSpace:"nowrap",
-                                }}>{label} <span style={{ opacity:0.7, marginLeft:3 }}>{count}</span></span>
-                              );
-                            })}
+                            {(() => {
+                              const showCats = advShowMoreCats ? cats : primaryCats;
+                              const items: Array<[string, string]> = [["all","全部"] as [string, string]].concat(showCats.map(c => [c, c] as [string, string]));
+                              return items.map(([val, label]) => {
+                                const active = advCat === val;
+                                const count = val === "all" ? PENALTY_META.length : PENALTY_META.filter(m => m.cat === val).length;
+                                return (
+                                  <span key={val} onClick={() => setAdvCat(val)} style={{
+                                    fontSize:11, padding:"3px 10px", borderRadius:999,
+                                    border:`1px solid ${active ? "#2563eb" : "#e5e7eb"}`,
+                                    background: active ? "#2563eb" : "#fff",
+                                    color: active ? "#fff" : "#6b7280",
+                                    cursor:"pointer", userSelect:"none", whiteSpace:"nowrap",
+                                  }}>{label} <span style={{ opacity:0.7, marginLeft:3 }}>{count}</span></span>
+                                );
+                              });
+                            })()}
+                            {moreCats.length > 0 && (
+                              <span onClick={() => setAdvShowMoreCats(v => !v)} style={{
+                                fontSize:11, padding:"3px 10px", borderRadius:999,
+                                border:"1px dashed #cbd5e1", background:"transparent", color:"#64748b",
+                                cursor:"pointer", userSelect:"none", whiteSpace:"nowrap",
+                              }}>{advShowMoreCats ? "收起" : `更多 ${moreCats.length}`} <span style={{ fontSize:10, marginLeft:2 }}>{advShowMoreCats ? "⌃" : "⌄"}</span></span>
+                            )}
                           </div>
                           {/* 列表 */}
                           {filtered.length === 0 ? (
@@ -4053,50 +4074,76 @@ export default function AdminPage() {
                                 const code = codeMatch?.[1] || "";
                                 const text = codeMatch?.[2] || m.label;
                                 const isHard = code.startsWith("H");
+                                const expanded = forceExpandAll || advExpanded.has(m.key);
+                                const toggleExpand = () => {
+                                  if (forceExpandAll) return;
+                                  setAdvExpanded(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; });
+                                };
+                                const inputEl = (
+                                  <input
+                                    type="number"
+                                    value={v ?? ""}
+                                    placeholder={String(m.def)}
+                                    min={m.min}
+                                    max={m.max}
+                                    step={m.step ?? 1}
+                                    onClick={e => e.stopPropagation()}
+                                    onChange={e => {
+                                      const s = e.target.value;
+                                      setPenaltyForm(p => {
+                                        if (s === "") { const { [m.key]:_, ...rest } = p; return rest; }
+                                        return { ...p, [m.key]: Number(s) };
+                                      });
+                                    }}
+                                    style={{ width:"100%", border:`1px solid ${isOverride ? "#fde68a" : "#e5e7eb"}`, background: isOverride ? "#fef3c7" : "#fff", borderRadius:5, padding:"4px 6px", fontSize:12, textAlign:"right", fontFamily:"inherit" }}
+                                  />
+                                );
                                 return (
                                   <Fragment key={m.key}>
-                                    <div style={{ display:"grid", gridTemplateColumns:"1fr 90px 60px", gap:10, padding:"8px 2px", borderBottom:"1px solid #f1f5f9", alignItems:"center" }}>
-                                      <div>
-                                        <div style={{ fontSize:13, fontWeight:500, color:"#1f2937" }}>{text}</div>
-                                        <div style={{ fontSize:10, color:"#94a3b8", marginTop:2, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                                    {!expanded ? (
+                                      <div
+                                        onClick={toggleExpand}
+                                        style={{ display:"grid", gridTemplateColumns:"1fr 90px 24px", gap:10, padding:"10px 4px", borderBottom:"1px solid #f1f5f9", alignItems:"center", cursor:"pointer" }}
+                                      >
+                                        <div style={{ fontSize:13, color:"#1f2937", display:"flex", alignItems:"center", gap:6 }}>
+                                          {isOverride && <span style={{ width:6, height:6, borderRadius:"50%", background:"#f59e0b", flexShrink:0 }} title="已覆蓋預設值" />}
+                                          {text}
+                                        </div>
+                                        {inputEl}
+                                        <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌄</span>
+                                      </div>
+                                    ) : (
+                                      <div style={{ background:"#fafafa", borderBottom:"1px solid #f1f5f9", padding:"10px 10px 12px", margin:"0 -10px" }}>
+                                        <div
+                                          onClick={toggleExpand}
+                                          style={{ display:"grid", gridTemplateColumns:"1fr 90px 24px", gap:10, alignItems:"center", cursor: forceExpandAll ? "default" : "pointer" }}
+                                        >
+                                          <div style={{ fontSize:13, fontWeight:500, color:"#1f2937", display:"flex", alignItems:"center", gap:6 }}>
+                                            {isOverride && <span style={{ width:6, height:6, borderRadius:"50%", background:"#f59e0b", flexShrink:0 }} />}
+                                            {text}
+                                          </div>
+                                          {inputEl}
+                                          {!forceExpandAll && <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌃</span>}
+                                          {forceExpandAll && <span />}
+                                        </div>
+                                        <div style={{ fontSize:11, color:"#64748b", marginTop:8, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
                                           {code && (
                                             <span style={{ background: isHard ? "#fee2e2" : "#eef2ff", color: isHard ? "#991b1b" : "#4f46e5", padding:"1px 5px", borderRadius:3, fontFamily:"monospace", fontSize:10 }}>{code}</span>
                                           )}
-                                          <span style={{ fontFamily:"monospace" }}>{m.key}</span>
-                                          <span>預設 {m.def}</span>
-                                          <button type="button" aria-label="說明" title={m.tip}
-                                            onClick={() => setTipOpen(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; })}
-                                            style={{ background:"transparent", border:"1px solid #c7d2fe", cursor:"pointer", padding:"0 6px", color:"#4f46e5", fontSize:10, lineHeight:"14px", borderRadius:999 }}
-                                          >ℹ</button>
+                                          <span style={{ fontFamily:"monospace", fontSize:10 }}>{m.key}</span>
+                                          <span>· 預設 {m.def}</span>
+                                          <span style={{ flex:1 }} />
+                                          <button
+                                            type="button"
+                                            className="btn btn-sm btn-gray"
+                                            style={{ padding:"2px 8px", fontSize:11 }}
+                                            onClick={e => { e.stopPropagation(); setPenaltyForm(p => { const { [m.key]:_, ...rest } = p; return rest; }); }}
+                                            title="清除此欄位使用預設值"
+                                          >重置</button>
                                         </div>
-                                      </div>
-                                      <input
-                                        type="number"
-                                        value={v ?? ""}
-                                        placeholder={String(m.def)}
-                                        min={m.min}
-                                        max={m.max}
-                                        step={m.step ?? 1}
-                                        onChange={e => {
-                                          const s = e.target.value;
-                                          setPenaltyForm(p => {
-                                            if (s === "") { const { [m.key]:_, ...rest } = p; return rest; }
-                                            return { ...p, [m.key]: Number(s) };
-                                          });
-                                        }}
-                                        style={{ width:"100%", border:`1px solid ${isOverride ? "#fde68a" : "#e5e7eb"}`, background: isOverride ? "#fef3c7" : "#fff", borderRadius:5, padding:"4px 6px", fontSize:12, textAlign:"right", fontFamily:"inherit" }}
-                                      />
-                                      <button
-                                        type="button"
-                                        className="btn btn-sm btn-gray"
-                                        style={{ padding:"3px 8px", fontSize:11 }}
-                                        onClick={() => setPenaltyForm(p => { const { [m.key]:_, ...rest } = p; return rest; })}
-                                        title="清除此欄位使用預設值"
-                                      >重置</button>
-                                    </div>
-                                    {tipOpen.has(m.key) && (
-                                      <div style={{ fontSize:12, color:"#334155", background:"#eff6ff", border:"1px solid #bfdbfe", padding:"8px 12px", borderRadius:6, lineHeight:1.6, margin:"4px 0 8px" }}>
-                                        {m.tip}
+                                        <div style={{ fontSize:12, color:"#334155", background:"#fff", border:"1px solid #e5e7eb", padding:"8px 10px", borderRadius:6, lineHeight:1.6, marginTop:8 }}>
+                                          {m.tip}
+                                        </div>
                                       </div>
                                     )}
                                   </Fragment>

@@ -4005,7 +4005,7 @@ export default function AdminPage() {
                       { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:500,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
                       { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:900,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰" },
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"H13/H14 比例硬規則", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
-                      { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期加總比例目標(天)", def:3,   min:0, max:10,     cat:"H13/H14 比例硬規則", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
+                      { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期累計目標(軟,天)", def:3,   min:0, max:10,     cat:"H13/H14 比例硬規則", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
                       { key:"H14_SOFT_PENALTY",       label:"H14 超額每天罰",   def:1500,  min:0, max:20000, cat:"H13/H14 比例硬規則", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 1500(比 DIST_PENALTY 900 高,solver 會優先滿足 H14);設 0=完全不罰(等同關閉 H14)" },
                       { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"R2 休假配額", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
                       { key:"SEG_HARD_CAP_2",         label:"H20 段數上限(輪班2種)", def:5,   min:0, max:20,     cat:"H20 段數硬規則", tip:"H20 硬規則:輪班2種(DE/DN/EN)每人整週期「所有班種段數加總」上限;0=關閉。default 5(嚴),過緊會 INFEASIBLE 可調 6-8。半職、固定班不套用" },
@@ -4111,7 +4111,9 @@ export default function AdminPage() {
                                 const codeMatch = m.label.match(/^([HSLR]\d+)\s+(.*)$/);
                                 const code = codeMatch?.[1] || "";
                                 const text = codeMatch?.[2] || m.label;
-                                const isHard = code.startsWith("H");
+                                // H 開頭但實際是軟規則的例外:badge 走軟規則樣式(紫底)
+                                const SOFT_H_CODES = new Set(["H14"]);
+                                const isHard = code.startsWith("H") && !SOFT_H_CODES.has(code);
                                 const expanded = advExpanded.has(m.key);
                                 const toggleExpand = () => {
                                   setAdvExpanded(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; });

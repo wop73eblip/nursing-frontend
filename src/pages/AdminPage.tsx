@@ -4006,7 +4006,7 @@ export default function AdminPage() {
                       { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:900,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰" },
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"H13/H14 比例硬規則", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
                       { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期累計目標(軟,天)", def:3,   min:0, max:10,     cat:"H13/H14 比例硬規則", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
-                      { key:"H14_SOFT_PENALTY",       label:"H14 超額每天罰",   def:1500,  min:0, max:20000, cat:"H13/H14 比例硬規則", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 1500(比 DIST_PENALTY 900 高,solver 會優先滿足 H14);設 0=完全不罰(等同關閉 H14)" },
+                      { key:"H14_SOFT_PENALTY",       label:"H14 雙週超額每天罰",   def:2500,  min:0, max:20000, cat:"H13/H14 比例硬規則", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 2500(高於 DIST_PENALTY 900,solver 會優先滿足 H14);設 0=完全不罰(等同關閉 H14)" },
                       { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"R2 休假配額", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
                       { key:"SEG_HARD_CAP_2",         label:"H20 段數上限(輪班2種)", def:5,   min:0, max:20,     cat:"H20 段數硬規則", tip:"H20 硬規則:輪班2種(DE/DN/EN)每人整週期「所有班種段數加總」上限;0=關閉。default 5(嚴),過緊會 INFEASIBLE 可調 6-8。半職、固定班不套用" },
                       { key:"SEG_HARD_CAP_3",         label:"H20 段數上限(輪班DEN)", def:6,   min:0, max:20,     cat:"H20 段數硬規則", tip:"H20 硬規則:輪班DEN 每人整週期「所有班種段數加總」上限;0=關閉。default 6,過緊會 INFEASIBLE 可調 7-10。半職、固定班不套用" },
@@ -4599,7 +4599,7 @@ export default function AdminPage() {
             { no:"H11", title:"放假/調整類最高優先鎖定", desc:H11_DESC },
             { no:"H12", title:"半職視同應休", desc:"計入應休天數" },
             { no:"H13", title:`單週期比例硬上限 ±${Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)} 天`, desc:`本週期內各班種天數偏離理想比例最多 ±${Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)} 天（例 10:10 極限 ${10-Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)}:${10+Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)}）。全職半職皆同` },
-            { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 1500)}) 每天罰。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
+            { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 2500)}) 每天罰。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
             { no:"H15", title:"行政類上班：視同 D、不計人力", desc:H14_DESC },
             { no:"H16", title:"新人不計臨床人力", desc:"新人=在學習的正式員工：照所有規則排、但 H1/H7/H8 排除。跟隨導師見 S6" },
             { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/員/喪等 LEAVE_ADJUST 天不算入配對。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 500)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
@@ -5323,7 +5323,7 @@ export default function AdminPage() {
                   {/* ── 上月資料異常偵測 (H14 雙週期軟目標相關) */}
                   {(() => {
                     const dualCap = Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3);
-                    const h14Pen = Number(penaltyForm["H14_SOFT_PENALTY"] ?? 1500);
+                    const h14Pen = Number(penaltyForm["H14_SOFT_PENALTY"] ?? 2500);
                     const prevKeys = Object.keys(prevCycleCounts);
                     if (prevKeys.length === 0) return null;
 

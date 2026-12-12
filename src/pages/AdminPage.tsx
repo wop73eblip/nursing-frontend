@@ -4079,6 +4079,8 @@ export default function AdminPage() {
                               return items.map(([val, label]) => {
                                 const active = advCat === val;
                                 const count = val === "all" ? PENALTY_META.length : PENALTY_META.filter(m => m.cat === val).length;
+                                // 顯示時移除代號前綴(S1/H14 等),保留純語意
+                                const displayLabel = val === "all" ? label : label.replace(/^[HSLR]\d+\s+/, "");
                                 return (
                                   <span key={val} onClick={() => setAdvCat(val)} style={{
                                     fontSize:11, padding:"3px 10px", borderRadius:999,
@@ -4086,7 +4088,7 @@ export default function AdminPage() {
                                     background: active ? "#2563eb" : "#fff",
                                     color: active ? "#fff" : "#6b7280",
                                     cursor:"pointer", userSelect:"none", whiteSpace:"nowrap",
-                                  }}>{label} <span style={{ opacity:0.7, marginLeft:3 }}>{count}</span></span>
+                                  }}>{displayLabel} <span style={{ opacity:0.7, marginLeft:3 }}>{count}</span></span>
                                 );
                               });
                             })()}
@@ -4108,12 +4110,8 @@ export default function AdminPage() {
                               {filtered.map(m => {
                                 const v = penaltyForm[m.key];
                                 const isOverride = v !== undefined && v !== null && Number(v) !== m.def;
-                                const codeMatch = m.label.match(/^([HSLR]\d+)\s+(.*)$/);
-                                const code = codeMatch?.[1] || "";
-                                const text = codeMatch?.[2] || m.label;
-                                // H 開頭但實際是軟規則的例外:badge 走軟規則樣式(紫底)
-                                const SOFT_H_CODES = new Set(["H14"]);
-                                const isHard = code.startsWith("H") && !SOFT_H_CODES.has(code);
+                                // 顯示時去掉代號前綴(S1/H14 等),只保留語意名稱
+                                const text = m.label.replace(/^[HSLR]\d+\s+/, "");
                                 const expanded = advExpanded.has(m.key);
                                 const toggleExpand = () => {
                                   setAdvExpanded(p => { const n = new Set(p); if (n.has(m.key)) n.delete(m.key); else n.add(m.key); return n; });
@@ -4159,9 +4157,6 @@ export default function AdminPage() {
                                           <span style={{ fontSize:14, color:"#94a3b8", textAlign:"center", userSelect:"none" }}>⌃</span>
                                         </div>
                                         <div style={{ fontSize:11, color:"#64748b", marginTop:8, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
-                                          {code && (
-                                            <span style={{ background: isHard ? "#fee2e2" : "#eef2ff", color: isHard ? "#991b1b" : "#4f46e5", padding:"1px 5px", borderRadius:3, fontFamily:"monospace", fontSize:10 }}>{code}</span>
-                                          )}
                                           <span style={{ fontFamily:"monospace", fontSize:10 }}>{m.key}</span>
                                           <span>· 預設 {m.def}</span>
                                           <span style={{ flex:1 }} />
@@ -4184,7 +4179,7 @@ export default function AdminPage() {
                             </div>
                           )}
                           <div style={{ fontSize:11, color:"#64748b", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, padding:"6px 10px" }}>
-                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。黃底=個人覆蓋值(非預設)。代號紅底=硬規則(H*),紫底=軟規則(S*/L*/R*)。
+                            💡 空欄位＝用預設值。優先順序:此頁設定 &gt; Railway env &gt; 硬編預設。黃底=個人覆蓋值(非預設)。
                           </div>
                         </div>
                       </div>

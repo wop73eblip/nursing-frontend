@@ -415,7 +415,7 @@ export default function AdminPage() {
   const [termDialog, setTermDialog] = useState<{ uid: string; date: string } | null>(null);
   // 離職 cascade 確認(含已確認班別清空)
   const [termConfirm, setTermConfirm] = useState<{ uid: string; name: string; date: string; confirmedCount: number } | null>(null);
-  // 離職「延遲儲存」:uid -> 新 terminated_at (null 表示要清除)。改日期/✕ 清除不會立刻送 DB,要按「💾 儲存人員去留」才送
+  // 離職「延遲儲存」:uid -> 新 terminated_at (null 表示要清除)。改日期/✕ 清除不會立刻送 DB,要按「儲存人員去留」才送
   const [termStaged, setTermStaged] = useState<Record<string, string | null>>({});
   const [savingTerm, setSavingTerm] = useState(false);
   // 預班健檢結果
@@ -3491,10 +3491,27 @@ export default function AdminPage() {
                     )}
                   </div>
 
-                  <div style={{ display:"flex", alignItems:"center", gap:14 }}>
-                    <button className="btn btn-primary" onClick={saveCycle}>儲存週期設定</button>
-                    <span style={{ fontSize:12, color:"#9ca3af" }}>設定將儲存至資料庫，下次登入自動帶入</span>
-                  </div>
+                  {(() => {
+                    const dirty = !!savedCycle && (
+                      savedCycle.start_date !== cycle.start_date ||
+                      savedCycle.end_date !== cycle.end_date ||
+                      savedCycle.period_days !== cycle.period_days ||
+                      savedCycle.deadline_date !== cycle.deadline_date ||
+                      savedCycle.deadline_time !== cycle.deadline_time
+                    );
+                    return (
+                      <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                        {dirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                        <button
+                          className="btn btn-primary"
+                          style={{ padding:"8px 24px", fontSize:14, opacity: !dirty ? 0.6 : 1 }}
+                          disabled={!dirty}
+                          onClick={saveCycle}
+                          title="設定將儲存至資料庫,下次登入自動帶入"
+                        >儲存</button>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -3529,10 +3546,21 @@ export default function AdminPage() {
                         <div style={{ fontSize:11, color:"#6b7280", marginTop:4 }}>小數點無條件捨去</div>
                       </div>
                     </div>
-                    <div style={{ marginTop:12, display:"flex", alignItems:"center", gap:14 }}>
-                      <button className="btn btn-primary" onClick={saveCycle}>儲存</button>
-                      <span style={{ fontSize:12, color:"#9ca3af" }}>修改國定假日天數後請按儲存</span>
-                    </div>
+                    {(() => {
+                      const dirty = !!savedCycle && savedCycle.holiday_days !== cycle.holiday_days;
+                      return (
+                        <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                          {dirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                          <button
+                            className="btn btn-primary"
+                            style={{ padding:"8px 24px", fontSize:14, opacity: !dirty ? 0.6 : 1 }}
+                            disabled={!dirty}
+                            onClick={saveCycle}
+                            title="修改國定假日天數後請按儲存"
+                          >儲存</button>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="setting-section">
@@ -3606,7 +3634,7 @@ export default function AdminPage() {
                         api.post("/rules", { rules: { extra_off_this_cycle: extraOffThisCycle } })
                           .then(() => showToast(`✓ 已重新儲存 ${extraOffThisCycle.length} 人`))
                           .catch(() => showToast("✗ 儲存失敗", false));
-                      }} title="若擔心同步出錯可點此重送一次"><span style={{ opacity:0.85 }}>🔄</span> 重新儲存</button>
+                      }} title="若擔心同步出錯可點此重送一次">重新儲存</button>
                       {extraOffThisCycle.length > 0 && (
                         <button className="btn" onClick={() => {
                           if (!confirm("確定清空本期多休名單?")) return;
@@ -3689,10 +3717,22 @@ export default function AdminPage() {
                     </div>
                   );
                 })()}
-                <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                  <button className="btn btn-primary" onClick={saveCycle}>儲存國定假日</button>
-                  <span style={{ fontSize:12, color:"#9ca3af" }}>目前 {(cycle.holiday_dates || []).filter(d => !cycle.start_date || !cycle.end_date || (d >= cycle.start_date && d <= cycle.end_date)).length} 個有效日期</span>
-                </div>
+                {(() => {
+                  const dirty = !!savedCycle && JSON.stringify(savedCycle.holiday_dates || []) !== JSON.stringify(cycle.holiday_dates || []);
+                  const validCount = (cycle.holiday_dates || []).filter(d => !cycle.start_date || !cycle.end_date || (d >= cycle.start_date && d <= cycle.end_date)).length;
+                  return (
+                    <div style={{ display:"flex", justifyContent:"center", alignItems:"center", gap:14, marginTop:20, paddingTop:16, borderTop:"1px solid #f3f4f6" }}>
+                      {dirty && <span style={{ fontSize:13, color:"#dc2626", fontWeight:600 }}>● 未儲存</span>}
+                      <button
+                        className="btn btn-primary"
+                        style={{ padding:"8px 24px", fontSize:14, opacity: !dirty ? 0.6 : 1 }}
+                        disabled={!dirty}
+                        onClick={saveCycle}
+                        title={`目前 ${validCount} 個有效日期`}
+                      >儲存</button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -4184,7 +4224,7 @@ export default function AdminPage() {
                           disabled={savingRules !== null || !penaltyDirty}
                           onClick={() => saveSchedulingRules("penalties")}
                         >
-                          {savingRules === "penalties" ? "儲存中…" : "💾 儲存進階調參"}
+                          {savingRules === "penalties" ? "儲存中…" : "儲存進階調參"}
                         </button>
                       ) : (
                         <button
@@ -4193,7 +4233,7 @@ export default function AdminPage() {
                           disabled={savingRules !== null || !dirty}
                           onClick={() => saveSchedulingRules("all")}
                         >
-                          {savingRules === "all" ? "儲存中…" : "💾 儲存排班規則"}
+                          {savingRules === "all" ? "儲存中…" : "儲存排班規則"}
                         </button>
                       )}
                     </div>
@@ -4433,7 +4473,7 @@ export default function AdminPage() {
                           disabled={savingRules !== null || !ratioDirty}
                           onClick={() => saveSchedulingRules("ratio")}
                         >
-                          {savingRules === "ratio" ? "儲存中…" : "💾 儲存輪班比例"}
+                          {savingRules === "ratio" ? "儲存中…" : "儲存輪班比例"}
                         </button>
                       </div>
                     );
@@ -4458,7 +4498,7 @@ export default function AdminPage() {
               </div>
               <div className="card-body">
                 <div style={{ fontSize:12, color:"#6b7280", marginBottom:10, lineHeight:1.6 }}>
-                  設定本週期內預計離職的護理師,系統會自動把離職日之後的天數從模型中排除。改日期或按 ✕ 清除後,需按右上「💾 儲存」才會真的送出。
+                  設定本週期內預計離職的護理師,系統會自動把離職日之後的天數從模型中排除。改日期或按 ✕ 清除後,需按下方「儲存人員去留」才會真的送出。
                 </div>
                 {activeTerminated.length === 0 ? (
                   <div style={{ padding:16, background:"#f9fafb", borderRadius:8, border:"1px dashed #d1d5db", textAlign:"center", fontSize:13, color:"#9ca3af" }}>
@@ -4524,7 +4564,7 @@ export default function AdminPage() {
                         onClick={flushTermStaged}
                         title={!termDirty ? "沒有未儲存變更" : `儲存 ${Object.keys(termStaged).length} 筆變更`}
                       >
-                        {savingTerm ? "儲存中…" : "💾 儲存人員去留"}
+                        {savingTerm ? "儲存中…" : "儲存人員去留"}
                       </button>
                     </div>
                   );
@@ -4999,7 +5039,7 @@ export default function AdminPage() {
                   <button className="btn btn-primary"
                     style={{ padding:"8px 24px", fontSize:14, opacity: !shiftsDirty ? 0.6 : 1 }}
                     disabled={!shiftsDirty}
-                    onClick={saveShiftConfig}>💾 儲存班別設定</button>
+                    onClick={saveShiftConfig}>儲存班別設定</button>
                   <span style={{ fontSize:12, color:"#9ca3af" }}>儲存後立即套用至班表填寫</span>
                 </div>
               );

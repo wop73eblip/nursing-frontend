@@ -3999,12 +3999,6 @@ export default function AdminPage() {
                       { key:"LOCAL_RESOLVE_HOTSPOTS", label:"熱點護理師人數",  def:5,   min:1, max:10,    cat:"求解器",   tip:"每次局部 re-solve 挑分數最高的 N 位護理師 optimize,其他人固定當前解" },
                       { key:"LOCAL_RESOLVE_MIN_GAP",  label:"觸發gap閾值(%)", def:20,  min:0, max:200,   cat:"求解器",   tip:"主 solve 完成後 gap 超過此值才啟動局部 re-solve;過低會頻繁觸發浪費時間" },
                     ];
-                    const PRESET_ALPHA: Record<string, number> = {
-                      EXCESS_SWITCH_PENALTY: 5000,
-                      SMOOTH_SWITCH_MULT: 1.5,
-                      DIST_PENALTY: 500,
-                      MAIN_SOLVE_SECONDS: 180,
-                    };
                     const cats = Array.from(new Set(PENALTY_META.map(m => m.cat)));
                     const q = advSearch.trim().toLowerCase();
                     const filtered = PENALTY_META.filter(m => {
@@ -4026,8 +4020,6 @@ export default function AdminPage() {
                               onChange={e => setAdvSearch(e.target.value)}
                               style={{ flex:1, minWidth:180, border:"1px solid #e5e7eb", borderRadius:6, padding:"6px 10px", fontSize:13, fontFamily:"inherit", background:"#fff" }}
                             />
-                            <button className="btn btn-sm" style={{ background:"#2563eb", color:"#fff" }}
-                              onClick={() => setPenaltyForm(PRESET_ALPHA)} title="EXCESS 5000 / SMOOTH_MULT 1.5 / DIST 500 / SOLVE 180s">套用 α 方案</button>
                             <button className="btn btn-sm btn-gray"
                               onClick={() => setPenaltyForm({})}>全部重置</button>
                           </div>

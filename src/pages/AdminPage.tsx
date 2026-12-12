@@ -4007,9 +4007,11 @@ export default function AdminPage() {
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"S4 比例/公平", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
                       { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期累計目標(軟,天)", def:3,   min:0, max:10,     cat:"S4 比例/公平", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
                       { key:"H14_SOFT_PENALTY",       label:"H14 雙週超額每天罰",   def:2500,  min:0, max:20000, cat:"S4 比例/公平", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 2500(高於 DIST_PENALTY 900,solver 會優先滿足 H14);設 0=完全不罰(等同關閉 H14)" },
-                      { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"R2 休假配額", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
-                      { key:"SEG_HARD_CAP_2",         label:"H20 段數上限(輪班2種)", def:5,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班2種(DE/DN/EN)每人整週期「所有班種段數加總」上限;0=關閉。default 5(嚴),過緊會 INFEASIBLE 可調 6-8。半職、固定班不套用" },
-                      { key:"SEG_HARD_CAP_3",         label:"H20 段數上限(輪班DEN)", def:6,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班DEN 每人整週期「所有班種段數加總」上限;0=關閉。default 6,過緊會 INFEASIBLE 可調 7-10。半職、固定班不套用" },
+                      { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"S5 休假公平", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
+                      { key:"OVER_OFF_PENALTY_HALF",  label:"R2 半職超休罰",     def:500,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職 OFF 天數超過應休 quota 每天罰(通常低於全職,鼓勵 solver 給半職多 OFF)" },
+                      { key:"OVER_OFF_PENALTY_FULL",  label:"R2 全職超休罰",     def:1500, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職 OFF 天數超過應休 quota 每天罰(比半職重 → 多餘 OFF 優先給半職填滿)" },
+                      { key:"SLACK_PENALTY_HALF",     label:"R2 半職縮減應休罰", def:1000, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職使用 off_slack(未達應休)每天罰(拉高 → 強逼給半職滿 OFF,配 OVER_OFF_HALF 低)" },
+                      { key:"SLACK_PENALTY_FULL",     label:"R2 全職縮減應休罰", def:200,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職使用 off_slack(未達應休)每天罰(低於半職是刻意的:如果非要縮就縮全職)" },
                       { key:"SKILL_SPREAD_PENALTY",   label:"S5 應休縮減差距",   def:400,  min:0, max:20000, cat:"S5 休假公平", tip:"S5:各護理師縮減幅度差距罰(讓縮減平均分攤);配合 R2 應休配額" },
                       { key:"ISOLATED_WORK_PENALTY",  label:"S2 孤立上班日",     def:750,  min:0, max:20000, cat:"S2 孤立日",   tip:"S2:OFF-上班-OFF 只出來上一天罰;與 H18 每人硬上限並存" },
                       { key:"HT_ISOLATED_MULT",       label:"S2 半職孤立日倍率", def:2.5,  min:1, max:10,    step:0.1, cat:"S2 孤立日", tip:"S2:半職的孤立上班日 penalty × 倍率(半職工作天少易被排孤立日)" },
@@ -4025,10 +4027,8 @@ export default function AdminPage() {
                       { key:"SEGMENT_PENALTY",        label:"S11 班種段數集中",   def:5000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S11 軟罰:每人每種班 D/E/N 段數超過 1 每多 1 段罰(OFF/LA 穿透);讓每種班集中在月內一段。與 H20 段數硬上限並存" },
                       { key:"NO_LONG_OFF_PENALTY",    label:"S12 無長連休罰",     def:1000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S12:全職應休 >8 天者,整期一次連續 N 天 OFF 也沒排出就扣分(N = 自動休連續上限)。設 0 = 關閉此規則;過高會讓 solver 變慢" },
                       { key:"TWO_OFF_EXTRA_REWARD",   label:"H17 連2休獎勵",    def:500,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"H17 額外:每多一次連續 2 天 OFF pair 獎勵(OFF-OFF-OFF 算 2 對,鼓勵 OFF 塊狀化)" },
-                      { key:"OVER_OFF_PENALTY_HALF",  label:"R2 半職超休罰",     def:500,  min:0, max:20000, cat:"R2 休假配額",   tip:"R2:半職 OFF 天數超過應休 quota 每天罰(通常低於全職,鼓勵 solver 給半職多 OFF)" },
-                      { key:"OVER_OFF_PENALTY_FULL",  label:"R2 全職超休罰",     def:1500, min:0, max:20000, cat:"R2 休假配額",   tip:"R2:全職 OFF 天數超過應休 quota 每天罰(比半職重 → 多餘 OFF 優先給半職填滿)" },
-                      { key:"SLACK_PENALTY_HALF",     label:"R2 半職縮減應休罰", def:1000, min:0, max:20000, cat:"R2 休假配額",   tip:"R2:半職使用 off_slack(未達應休)每天罰(拉高 → 強逼給半職滿 OFF,配 OVER_OFF_HALF 低)" },
-                      { key:"SLACK_PENALTY_FULL",     label:"R2 全職縮減應休罰", def:200,  min:0, max:20000, cat:"R2 休假配額",   tip:"R2:全職使用 off_slack(未達應休)每天罰(低於半職是刻意的:如果非要縮就縮全職)" },
+                      { key:"SEG_HARD_CAP_2",         label:"H20 段數上限(輪班2種)", def:5,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班2種(DE/DN/EN)每人整週期「所有班種段數加總」上限;0=關閉。default 5(嚴),過緊會 INFEASIBLE 可調 6-8。半職、固定班不套用" },
+                      { key:"SEG_HARD_CAP_3",         label:"H20 段數上限(輪班DEN)", def:6,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班DEN 每人整週期「所有班種段數加總」上限;0=關閉。default 6,過緊會 INFEASIBLE 可調 7-10。半職、固定班不套用" },
                       { key:"MENTOR_FOLLOW_PENALTY",  label:"S6 新人跟隨導師",   def:5000, min:0, max:20000, cat:"S6 新人",     tip:"S6:新人每天與導師不同班每格罰(要 ≥ EXCESS_SWITCH_PENALTY 才會真的跟)" },
                       { key:"SMOOTH_SWITCH_MULT",     label:"smooth 換班倍率",def:2,    min:1, max:5,     step:0.1, cat:"版本倍率", tip:"順班優先版的換班懲罰乘倍率(1.5~2.5 為佳)" },
                       { key:"FAIR_DIST_MULT",         label:"fair 比例倍率",  def:2,    min:1, max:5,     step:0.1, cat:"版本倍率", tip:"公平優先版的比例懲罰乘倍率" },
@@ -4044,7 +4044,7 @@ export default function AdminPage() {
                     ];
                     const cats = Array.from(new Set(PENALTY_META.map(m => m.cat)));
                     // 常用 5 類(其他摺進「更多」);搜尋模式下不受此限制
-                    const PRIMARY_CATS = ["S1 順班", "S4 比例/公平", "S2 孤立日", "R2 休假配額", "求解器"];
+                    const PRIMARY_CATS = ["S1 順班", "S4 比例/公平", "S2 孤立日", "S5 休假公平", "求解器"];
                     const primaryCats = cats.filter(c => PRIMARY_CATS.includes(c));
                     const moreCats = cats.filter(c => !PRIMARY_CATS.includes(c));
                     const q = advSearch.trim().toLowerCase();
@@ -4184,6 +4184,61 @@ export default function AdminPage() {
                                   </Fragment>
                                 );
                               })}
+                            </div>
+                          )}
+                          {advCat === "S5 休假公平" && (
+                            <div style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:8, padding:"12px 14px" }}>
+                              <div style={{ fontSize:12, fontWeight:600, marginBottom:6, color:"#1f2937" }}>📊 範例:10 人共需縮減 10 天應休,三類罰值如何互動</div>
+                              <div style={{ fontSize:11, color:"#64748b", marginBottom:10, lineHeight:1.6 }}>
+                                3 項規則擇優互補,不重複:<br/>
+                                • <b>半/全職縮減應休罰</b> = 總量(少休每天 × penalty,半職 1000、全職 200)<br/>
+                                • <b>應休縮減差距</b> = 分配(max − min slack × 400)
+                              </div>
+                              <div style={{ overflowX:"auto" }}>
+                                <table style={{ width:"100%", fontSize:11, borderCollapse:"collapse" }}>
+                                  <thead>
+                                    <tr style={{ background:"#f8fafc", color:"#475569" }}>
+                                      <th style={{ textAlign:"left", padding:"4px 6px" }}>方案</th>
+                                      <th style={{ textAlign:"center", padding:"4px 6px" }}>半職扛</th>
+                                      <th style={{ textAlign:"center", padding:"4px 6px" }}>全職扛</th>
+                                      <th style={{ textAlign:"right", padding:"4px 6px" }}>總量罰</th>
+                                      <th style={{ textAlign:"center", padding:"4px 6px" }}>spread</th>
+                                      <th style={{ textAlign:"right", padding:"4px 6px" }}>公平罰</th>
+                                      <th style={{ textAlign:"right", padding:"4px 6px" }}>總罰</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    <tr style={{ background:"#dcfce7" }}>
+                                      <td style={{ padding:"4px 6px" }}>A. 全員各 1 天</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px" }}>1×1000</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px" }}>9×200=1800</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px" }}>2800</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px" }}>0</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px" }}>0</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", fontWeight:700, color:"#15803d" }}>2800 ✓</td>
+                                    </tr>
+                                    <tr>
+                                      <td style={{ padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>B. 1 個全職扛 10 天</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>0</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>10×200=2000</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>2000</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>10</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>4000</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", fontWeight:600, borderTop:"1px solid #f1f5f9" }}>6000</td>
+                                    </tr>
+                                    <tr>
+                                      <td style={{ padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>C. 1 半職 + 1 全職 各 5 天</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>5×1000</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>5×200</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>6000</td>
+                                      <td style={{ textAlign:"center", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>5</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", borderTop:"1px solid #f1f5f9" }}>2000</td>
+                                      <td style={{ textAlign:"right", padding:"4px 6px", fontWeight:600, borderTop:"1px solid #f1f5f9" }}>8000</td>
+                                    </tr>
+                                  </tbody>
+                                </table>
+                              </div>
+                              <div style={{ fontSize:11, color:"#15803d", marginTop:8, fontWeight:500 }}>→ solver 會選 A(總罰最低),以全職分攤為主、半職盡量滿休</div>
                             </div>
                           )}
                           <div style={{ fontSize:11, color:"#64748b", background:"#fffbeb", border:"1px solid #fde68a", borderRadius:6, padding:"6px 10px" }}>

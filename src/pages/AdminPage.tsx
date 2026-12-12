@@ -3977,8 +3977,8 @@ export default function AdminPage() {
                             checked={Number(penaltyForm["SLACK_SPREAD_HARD_CAP"] ?? 0) > 0}
                             onChange={e => setPenaltyForm(p => ({...p, SLACK_SPREAD_HARD_CAP: e.target.checked ? 1 : 0}))} />
                           <div>
-                            <span style={{ fontSize:13 }}>人力不足時平均少放(所有人 slack 差 ≤ 1 天,硬性)</span><br />
-                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:當人力不足需縮減應休時,強制大家縮減天數最多差 1(如半職少 2 → 全職也各分擔 1)。能確保「少放的負擔平均分攤」;人力吃緊過頭可能 INFEASIBLE,此時取消勾選讓 solver 集中縮減某幾人。default 關</span>
+                            <span style={{ fontSize:13 }}>應休縮減差距硬性(所有人 slack 差 ≤ 1 天)</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>硬規則:人力不足時平均少放。當人力不足需縮減應休時,強制大家縮減天數最多差 1(如半職少 2 → 全職也各分擔 1)。能確保「少放的負擔平均分攤」;人力吃緊過頭可能 INFEASIBLE,此時取消勾選讓 solver 集中縮減某幾人。default 關</span>
                           </div>
                         </label>
                         <label className="fcheck">

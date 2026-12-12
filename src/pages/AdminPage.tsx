@@ -1389,6 +1389,7 @@ export default function AdminPage() {
           return merged;
         });
       }
+      // 統一採 merge 策略:前端 default + DB 覆蓋,新增 key 時舊 DB 沒有這 key 也不會破壞
       if (r.ratio) {
         setRatioForm(prev => {
           const merged = { ...prev, ...r.ratio };
@@ -1396,10 +1397,17 @@ export default function AdminPage() {
           return merged;
         });
       } else {
-        // DB 沒 ratio → 把當前 default 設為快照(dirty 一開始 false)
         setRatioForm(prev => { setSavedRatio(prev); return prev; });
       }
-      if (r.penalties) { setPenaltyForm(r.penalties); setSavedPenalty(r.penalties); }
+      if (r.penalties) {
+        setPenaltyForm(prev => {
+          const merged = { ...prev, ...r.penalties };
+          setSavedPenalty(merged);
+          return merged;
+        });
+      } else {
+        setPenaltyForm(prev => { setSavedPenalty(prev); return prev; });
+      }
       if (r.ratio_overrides) {
         setRatioOverrides(r.ratio_overrides);
         setSavedRatioOverrides(r.ratio_overrides);

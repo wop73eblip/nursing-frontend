@@ -383,7 +383,7 @@ export default function AdminPage() {
   const [confirmingAll, setConfirmingAll] = useState(false);
   const [confirmEdit, setConfirmEdit] = useState<{ nurseUid: string; date: string; nurseName: string } | null>(null);
   const [revertMenuOpen, setRevertMenuOpen] = useState(false);
-  const [revertConfirm, setRevertConfirm] = useState<"clear" | "clearCycle" | "restore" | "restoreManual" | "purge" | null>(null);
+  const [revertConfirm, setRevertConfirm] = useState<"clearUnconfirmed" | "clearCycle" | "clearGenerated" | "purgeOld" | null>(null);
   const [reverting, setReverting] = useState(false);
   const [revertResult, setRevertResult] = useState<string>("");
 
@@ -2593,7 +2593,7 @@ export default function AdminPage() {
                     className="btn btn-gray"
                     disabled={reverting}
                     onClick={() => setRevertMenuOpen(v => !v)}>
-                    班表還原選項 ▾
+                    清除 ▾
                   </button>
                   {revertMenuOpen && (
                     <>
@@ -2602,31 +2602,26 @@ export default function AdminPage() {
                     <div style={{
                       position:"absolute", top:"100%", left:0, marginTop:4, zIndex:20,
                       background:"#fff", border:"1px solid #e5e7eb", borderRadius:8,
-                      boxShadow:"0 4px 16px rgba(0,0,0,.12)", minWidth:260, overflow:"hidden",
+                      boxShadow:"0 4px 16px rgba(0,0,0,.12)", minWidth:280, overflow:"hidden",
                     }}>
-                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("clear"); }}
+                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("clearUnconfirmed"); }}
                         style={{ display:"block", width:"100%", textAlign:"left", padding:"10px 14px", border:"none", background:"none", cursor:"pointer", fontSize:13 }}>
-                        1. 清除所有 CP-SAT 生成內容<br/>
-                        <span style={{ fontSize:11, color:"#9ca3af" }}>只留下人員填寫的內容</span>
+                        1. 清除此預班週期內未確認內容<br/>
+                        <span style={{ fontSize:11, color:"#9ca3af" }}>只留下人員填寫已確認內容</span>
                       </button>
                       <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("clearCycle"); }}
                         style={{ display:"block", width:"100%", textAlign:"left", padding:"10px 14px", border:"none", borderTop:"1px solid #f3f4f6", background:"none", cursor:"pointer", fontSize:13 }}>
-                        2. 清除預班週期內所有填寫內容<br/>
-                        <span style={{ fontSize:11, color:"#9ca3af" }}>執行前自動備份，可用選項 4 還原</span>
+                        2. 清除此預班週期內所有內容<br/>
+                        <span style={{ fontSize:11, color:"#9ca3af" }}>含已確認、未確認、CP-SAT 生成</span>
                       </button>
-                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("restore"); }}
+                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("clearGenerated"); }}
                         style={{ display:"block", width:"100%", textAlign:"left", padding:"10px 14px", border:"none", borderTop:"1px solid #f3f4f6", background:"none", cursor:"pointer", fontSize:13 }}>
-                        3. 恢復到上次 CP-SAT 生成的內容<br/>
-                        <span style={{ fontSize:11, color:"#9ca3af" }}>還原成上次一鍵生成的完整結果</span>
+                        3. 清除此預班週期 CP-SAT 生成內容<br/>
+                        <span style={{ fontSize:11, color:"#9ca3af" }}>只留下人員填寫(含已確認、未確認)</span>
                       </button>
-                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("restoreManual"); }}
-                        style={{ display:"block", width:"100%", textAlign:"left", padding:"10px 14px", border:"none", borderTop:"1px solid #f3f4f6", background:"none", cursor:"pointer", fontSize:13 }}>
-                        4. 恢復確認送出及待確認的內容<br/>
-                        <span style={{ fontSize:11, color:"#9ca3af" }}>還原到最近一次清除/還原操作之前</span>
-                      </button>
-                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("purge"); }}
+                      <button className="btn-menu-item" onClick={() => { setRevertMenuOpen(false); setRevertConfirm("purgeOld"); }}
                         style={{ display:"block", width:"100%", textAlign:"left", padding:"10px 14px", border:"none", borderTop:"1px solid #f3f4f6", background:"none", cursor:"pointer", fontSize:13, color:"#dc2626" }}>
-                        5. 清除半年之外所有班表<br/>
+                        4. 清除往前 15 個月以外的所有班表<br/>
                         <span style={{ fontSize:11, color:"#f87171" }}>不可復原，釋放資料庫空間</span>
                       </button>
                     </div>
@@ -6622,23 +6617,21 @@ export default function AdminPage() {
 
       </div>
 
-      {/* ── 班表還原三選項確認 Dialog */}
+      {/* ── 清除四選項確認 Dialog(不可復原) */}
       {revertConfirm && (
         <Dialog
           title={
-            revertConfirm === "clear"         ? "清除所有 CP-SAT 生成內容" :
-            revertConfirm === "clearCycle"    ? "清除預班週期內所有填寫內容" :
-            revertConfirm === "restore"       ? "恢復到上次 CP-SAT 生成的內容" :
-            revertConfirm === "restoreManual" ? "恢復確認送出及待確認的內容" :
-            "清除半年之外所有班表"
+            revertConfirm === "clearUnconfirmed" ? "清除此預班週期內未確認內容" :
+            revertConfirm === "clearCycle"      ? "清除此預班週期內所有內容" :
+            revertConfirm === "clearGenerated"  ? "清除此預班週期 CP-SAT 生成內容" :
+            "清除往前 15 個月以外的所有班表"
           }
           body={
             <div style={{ fontSize:13, color:"#374151", lineHeight:1.6 }}>
-              {revertConfirm === "clear" && <>將清除本次一鍵生成新增的班別，只保留人員原本填寫的內容。執行前會自動備份，可用「恢復確認送出及待確認的內容」還原。</>}
-              {revertConfirm === "clearCycle" && <>將清除預班週期內<b>所有</b>班別（含已確認）。執行前會自動備份，可用「恢復確認送出及待確認的內容」還原。</>}
-              {revertConfirm === "restore" && <>將刪除週期內目前所有班別，還原成上次一鍵生成當下的完整結果。執行前會自動備份目前內容。</>}
-              {revertConfirm === "restoreManual" && <>將刪除週期內目前所有班別，還原成最近一次清除/還原操作之前的內容（含確認送出與待確認的班別）。</>}
-              {revertConfirm === "purge" && <span style={{ color:"#dc2626" }}>將永久刪除半年（182 天）以前的所有班表資料，釋放資料庫空間。此動作無法復原，且與目前排班週期無關。</span>}
+              {revertConfirm === "clearUnconfirmed" && <span style={{ color:"#dc2626" }}>將刪除週期內所有<b>未確認</b>班別(含 CP-SAT 與人員未確認填寫),只保留已確認內容。<b>此動作無法復原</b>。</span>}
+              {revertConfirm === "clearCycle" && <span style={{ color:"#dc2626" }}>將刪除週期內<b>所有</b>班別(含已確認、未確認、CP-SAT 生成)。<b>此動作無法復原</b>。</span>}
+              {revertConfirm === "clearGenerated" && <span style={{ color:"#dc2626" }}>將刪除週期內 CP-SAT 生成的班別,只留下人員填寫內容(含已確認、未確認)。<b>此動作無法復原</b>。</span>}
+              {revertConfirm === "purgeOld" && <span style={{ color:"#dc2626" }}>將永久刪除 15 個月(450 天)以前的所有班表資料,釋放資料庫空間。<b>此動作無法復原</b>,且與目前排班週期無關。</span>}
             </div>
           }
           actions={[
@@ -6649,15 +6642,14 @@ export default function AdminPage() {
               setReverting(true);
               setRevertResult("");
               const endpoint =
-                action === "clear"         ? "/schedule/clear-generated" :
-                action === "clearCycle"    ? "/schedule/clear-cycle" :
-                action === "restore"       ? "/schedule/restore-generated" :
-                action === "restoreManual" ? "/schedule/restore-manual" :
+                action === "clearUnconfirmed" ? "/schedule/clear-unconfirmed" :
+                action === "clearCycle"      ? "/schedule/clear-cycle" :
+                action === "clearGenerated"  ? "/schedule/clear-generated" :
                 "/schedule/purge-old";
               try {
                 const { data } = await api.post(endpoint);
                 setRevertResult(data.message ?? "✓ 完成");
-                if (action !== "purge") fetchSchedule();
+                if (action !== "purgeOld") fetchSchedule();
               } catch (err: any) {
                 setRevertResult("✗ " + (err.response?.data?.detail ?? err.message ?? "操作失敗"));
               } finally {

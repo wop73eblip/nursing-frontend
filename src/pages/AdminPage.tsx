@@ -5011,6 +5011,26 @@ export default function AdminPage() {
                     </div>
                   ))}
                 </div>
+                {/* 護理師問卷討厭度分數(1-4 分,4 = 最討厭) */}
+                <div style={{
+                  padding:"12px 18px", borderTop:"1px solid #f3f4f6",
+                  background:"#fafaf9",
+                }}>
+                  <div style={{ fontSize:12.5, color:"#6b7280", marginBottom:6 }}>
+                    護理師問卷討厭度(1-4 分,4 = 最討厭) — 懲罰值設計依據
+                  </div>
+                  <div style={{ display:"flex", flexWrap:"wrap", gap:8, fontSize:12.5 }}>
+                    <span style={{ padding:"4px 10px", background:"#fef2f2", border:"1px solid #fecaca", borderRadius:999, color:"#991b1b" }}>
+                      沒順班:<b>3.32</b>
+                    </span>
+                    <span style={{ padding:"4px 10px", background:"#fff7ed", border:"1px solid #fed7aa", borderRadius:999, color:"#9a3412" }}>
+                      班次比例偏差:<b>2.95</b>
+                    </span>
+                    <span style={{ padding:"4px 10px", background:"#fefce8", border:"1px solid #fde68a", borderRadius:999, color:"#854d0e" }}>
+                      孤立日:<b>2.45</b>
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           );

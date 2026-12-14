@@ -887,6 +887,29 @@ export default function AdminPage() {
 
   useEffect(() => { fetchUsers(); fetchRules(); }, []);
   useEffect(() => { if (tab==="schedule") fetchSchedule(); }, [tab, ym, cycle.start_date, cycle.end_date]);
+  // ── 預班即時同步:輪詢 5 秒(其他人編輯後自動跳最新,類 Google 共享體驗)
+  //   - 頁籤隱藏時 skip(省電、省流量)
+  //   - 自己剛改的 cell 還在 saving 時 skip(避免 optimistic update 被舊 response 蓋)
+  //   - 拖曳中 skip(dragFill),避免拖曳途中 state 被 reset
+  //   - 從背景切回前景時立即 refetch 一次(user 切回來馬上看到最新)
+  // dragFillRef 已在 line 452 宣告並由 touchmove 手動維護,不重複定義
+  const savingRef = useRef(saving);
+  useEffect(() => { savingRef.current = saving; }, [saving]);
+  useEffect(() => {
+    if (tab !== "schedule") return;
+    if (!cycleIsSet) return;
+    const POLL_MS = 5000;
+    const tick = () => {
+      if (document.hidden) return;
+      if (savingRef.current.size > 0) return;
+      if (dragFillRef.current) return;
+      fetchSchedule();
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    const onVis = () => { if (!document.hidden) tick(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
+  }, [tab, cycleIsSet, cycle.start_date, cycle.end_date]);
   useEffect(() => { if (tab==="logs") fetchLogs(); }, [tab]);
   // 進入「一鍵生成」tab 時 refetch /rules,讓用戶看到的 = DB 中 solver 會用的值;若有編輯中未存的改動,此時會被 DB 覆蓋,用戶能發現「沒存到」
   useEffect(() => { if (tab==="generate") { fetchRules(); fetchUsers(); } }, [tab]);

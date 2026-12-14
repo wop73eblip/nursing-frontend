@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, Fragment } from "react";
 import dayjs from "dayjs";
 import api from "../api";
 import { getAuth, clearAuth } from "../auth";
@@ -951,21 +951,27 @@ export default function AdminPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [tab]);
 
-  // ── 浮動表頭 TH 寬度強制覆蓋 mobile CSS !important
-  // @media(max-width:480px) 用 !important 強制 .sticky-name-head/.sticky-attr-head/.ap-th-day/.ap-cell
-  // 的寬度(56/28/34/28),React style prop 不支援 !important,只能用 setProperty 直接覆蓋
-  useEffect(() => {
+  // ── 浮動表頭 TH 寬度強制同步本體 TH 實際 rect
+  // 不信任 apColWidths state(可能因 async 資料 late load 而過時,導致班屬欄少 ~22px 累加偏移),
+  // 直接讀 body thead 對應 TH 的 getBoundingClientRect.width 寫入浮動 TH。
+  // useLayoutEffect 確保 paint 前執行,避免 iOS Safari 短暫 flash。
+  useLayoutEffect(() => {
     if (!apShowStickyHdr) return;
-    const row = apStickyTheadRef.current;
-    if (!row) return;
-    const ths = row.querySelectorAll("th");
-    apColWidths.forEach((w, i) => {
-      const th = ths[i] as HTMLElement | undefined;
-      if (!th) return;
-      th.style.setProperty("width", `${w}px`, "important");
-      th.style.setProperty("min-width", `${w}px`, "important");
+    const stickyRow = apStickyTheadRef.current;
+    const bodyRow = apTheadRowRef.current;
+    if (!stickyRow || !bodyRow) return;
+    const stickyThs = stickyRow.querySelectorAll("th");
+    const bodyThs = bodyRow.querySelectorAll("th");
+    bodyThs.forEach((bodyTh, i) => {
+      const stickyTh = stickyThs[i] as HTMLElement | undefined;
+      if (!stickyTh) return;
+      const w = (bodyTh as HTMLElement).getBoundingClientRect().width;
+      if (w > 0) {
+        stickyTh.style.setProperty("width", `${w}px`, "important");
+        stickyTh.style.setProperty("min-width", `${w}px`, "important");
+      }
     });
-  }, [apShowStickyHdr, apColWidths]);
+  }, [apShowStickyHdr, apColWidths, prevCycleCounts, schedule, nurseUsers]);
 
   // ── 桌面多選拖曳:window mouseup 結束
   useEffect(() => {

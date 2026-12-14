@@ -2468,19 +2468,23 @@ export default function AdminPage() {
           transform: translateY(-4px);
         }
 
-        /* 橫向模式縮小格子 */
+        /* 橫向模式縮小格子
+         * 註:width/min-width 不加 !important —— 讓浮動表頭的 React inline style 能自然蓋過,
+         *   避免 iOS Safari 的 !important vs inline-style race 造成浮動欄位對不齊本體。
+         *   mobile media 寫在 desktop 之後,specificity 相同下後者贏,不需 !important。
+         *   font-size/padding/height 等不影響欄位對齊,保留 !important。 */
         @media (max-width: 480px) {
-          .sticky-name, .sticky-name-head { width: 56px !important; min-width: 56px !important; font-size: 11px !important; padding: 6px 7px !important; }
-          .sticky-attr, .sticky-attr-head { width: 28px !important; min-width: 28px !important; font-size: 9px !important; }
-          .ap-th-day { width: 34px !important; min-width: 34px !important; }
-          .ap-cell { width: 28px !important; height: 26px !important; font-size: 11px !important; }
+          .sticky-name, .sticky-name-head { width: 56px; min-width: 56px; font-size: 11px !important; padding: 6px 7px !important; }
+          .sticky-attr, .sticky-attr-head { width: 28px; min-width: 28px; font-size: 9px !important; }
+          .ap-th-day { width: 34px; min-width: 34px; }
+          .ap-cell { width: 28px; height: 26px !important; font-size: 11px !important; }
         }
         @media (orientation: landscape) and (max-width: 1024px) {
-          .ap-cell { width: 26px !important; height: 24px !important; font-size: 10px !important; }
-          .ap-th-day { min-width: 30px !important; width: 30px !important; font-size: 9px !important; padding: 4px 1px !important; }
+          .ap-cell { width: 26px; height: 24px !important; font-size: 10px !important; }
+          .ap-th-day { min-width: 30px; width: 30px; font-size: 9px !important; padding: 4px 1px !important; }
           .ap-td-shift { padding: 1px !important; }
-          .sticky-name, .sticky-name-head { font-size: 12px !important; min-width: 50px !important; max-width: 50px !important; width: 50px !important; }
-          .sticky-attr, .sticky-attr-head { width: 26px !important; min-width: 26px !important; font-size: 9px !important; }
+          .sticky-name, .sticky-name-head { font-size: 12px !important; min-width: 50px; max-width: 50px; width: 50px; }
+          .sticky-attr, .sticky-attr-head { width: 26px; min-width: 26px; font-size: 9px !important; }
         }
 
         /* Toast */

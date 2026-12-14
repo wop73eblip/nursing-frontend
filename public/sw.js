@@ -1,11 +1,15 @@
-// Service Worker:stale-while-revalidate 快取 /rules /users /schedule
-// 第一次登入:走 network,把回應存入 cache
-// 第二次登入:cache hit 立即 return(0ms),背景 refresh cache 供下次用
+// Service Worker:API 快取策略
+//   /rules /users → stale-while-revalidate(cache hit 立即 return,背景 refresh)
+//                   這兩個變化慢,立即 return 舊資料影響小,換登入速度
+//   /schedule     → network-first(優先 network,失敗才 fallback cache)
+//                   預班資料變化頻繁,絕對不能顯示舊的 → 不同其他人剛填好的狀態
 // 版本 bump:改這個字串強制 SW 清掉舊 cache
-const CACHE_NAME = 'nursing-api-v1';
+const CACHE_NAME = 'nursing-api-v2';
 
-// 只攔截這些 Railway API GET 請求(pathname ending)
-const CACHE_PATHS = [/\/rules(\?|$)/, /\/users(\?|$)/, /\/schedule(\?|$)/];
+// stale-while-revalidate 的 path(變化慢的)
+const SWR_PATHS = [/\/rules(\?|$)/, /\/users(\?|$)/];
+// network-first 的 path(變化快、必須 fresh)
+const NETFIRST_PATHS = [/\/schedule(\?|$)/];
 
 self.addEventListener('install', (event) => {
   // 立刻 activate,不等舊 SW 結束(避免首次部署要關全部 tab 才生效)
@@ -26,24 +30,39 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // 只攔截:cross-origin 到 Railway/*.up.railway.app 或 localhost backend,且 path 符合
   const isApiHost = url.hostname.endsWith('.railway.app') || url.hostname === 'localhost';
   if (!isApiHost) return;
-  if (!CACHE_PATHS.some(p => p.test(url.pathname + url.search))) return;
 
+  const key = url.pathname + url.search;
+  const isSwr = SWR_PATHS.some(p => p.test(key));
+  const isNetFirst = NETFIRST_PATHS.some(p => p.test(key));
+  if (!isSwr && !isNetFirst) return;
+
+  if (isNetFirst) {
+    // network-first:優先 network,失敗才 fallback cache
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+        return res;
+      } catch (e) {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        throw e;
+      }
+    })());
+    return;
+  }
+
+  // stale-while-revalidate
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(req);
-    // 背景 refresh:不阻塞回應,拿到新 response 就塞回 cache
     const refreshPromise = fetch(req).then((res) => {
-      // 只快取成功回應(200),失敗/4xx/5xx 不污染 cache
-      if (res && res.ok) {
-        cache.put(req, res.clone()).catch(() => {});
-      }
+      if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
-    }).catch(() => cached);  // 網路失敗時退回 cache
-
-    // 有 cache 立刻回(stale),否則等 network
+    }).catch(() => cached);
     return cached || refreshPromise;
   })());
 });

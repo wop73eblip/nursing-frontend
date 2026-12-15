@@ -1964,6 +1964,14 @@ export default function AdminPage() {
     }
     const workCodes = new Set(["D","E","N"]);
     const restCodes = new Set(["OFF","半"]);
+    const includeLaConsec = rulesForm.include_la_in_consec ?? true;
+    const restDefCodes = restShifts.map(s => s.code).filter(Boolean);
+    const laCodes = offShifts.map(s => s.code).filter(Boolean);
+    const consecBreakCodes = new Set<string>([
+      "OFF",
+      ...(restDefCodes.length ? restDefCodes : ["OFF", "半"]),
+      ...(includeLaConsec ? [] : (laCodes.length ? laCodes : ["V","員","喪","延休","補休","調移"])),
+    ]);
     // 行政班(會/公/書記)在 solver 當 D 處理,健檢也要一致 → 正規化成 D 再比對
     const adminAsD = new Set(["會","公","書記"]);
     const normalizeShift = (s: string) => adminAsD.has(s) ? "D" : s;
@@ -1983,7 +1991,8 @@ export default function AdminPage() {
       for (const d of effCycDays) {
         if (sch[d]) totalFilled++; else totalEmpty++;
       }
-      // 連續上班類+LA(D/E/N/行政 + V/員/喪等 LA 全算,只有 OFF/半 斷開)
+      // 連續上班(對齊後端 generate.py 診斷 5):空白格斷開;應休班別(OFF/半…)斷開;
+      // 「連續計算含 LA」勾選時 LA 算入連續,未勾時 LA 也斷開
       // 從歷史開始累計,但只在「當前日在週期內」時才報警(避免歷史內的過往狀況被標)
       let streak = 0;
       let streakStart: string | null = null;
@@ -1991,11 +2000,7 @@ export default function AdminPage() {
       const extForStreak = [...histDays, ...effCycDays];
       for (const d of extForStreak) {
         const s = sch[d] || "";
-        if (!s) {
-          // 空白格:不計入連續(solver 有彈性),但也不斷開(保守)
-          continue;
-        }
-        if (restCodes.has(s)) {
+        if (!s || consecBreakCodes.has(s)) {
           streak = 0; streakStart = null; streakReported = false;
         } else {
           if (streak === 0) streakStart = d;
@@ -2003,7 +2008,9 @@ export default function AdminPage() {
           // 只在當前日在週期內 + 超限 + 尚未報 時才 push(歷史內就滿 5 不干我們事)
           if (cycSet.has(d) && streak > max_consec && !streakReported) {
             const prefix = histSet.has(streakStart ?? "") ? "(含上週期)" : "";
-            critical.push(`【連續上班類+LA 超過 ${max_consec} 天】${u.name} ${streakStart}~${d}${prefix}(連 ${streak} 天工作/LA,需插 OFF/半)`);
+            critical.push(includeLaConsec
+              ? `【連續上班類+LA 超過 ${max_consec} 天】${u.name} ${streakStart}~${d}${prefix}(連 ${streak} 天工作/LA,需插 OFF/半)`
+              : `【連續上班超過 ${max_consec} 天】${u.name} ${streakStart}~${d}${prefix}(連 ${streak} 天工作,需插 OFF/半/LA)`);
             streakReported = true;
           }
         }

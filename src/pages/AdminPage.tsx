@@ -692,6 +692,8 @@ export default function AdminPage() {
   const [lastGenSchedules, setLastGenSchedules] = useState<Partial<Record<GenProfileKey, Record<string, Record<string, string>>>>>({});
   // 隨機探索 checkbox(session-only,不持久化,refresh 後自動取消)
   const [randomExplore, setRandomExplore] = useState<Partial<Record<GenProfileKey, boolean>>>({});
+  // 多種子並跑(session-only):每版兩個 seed 同時解、CPU 對半,留懲罰分較低者
+  const [multiSeed, setMultiSeed] = useState(false);
   // 兩階段排班(transient,按鈕觸發):一鍵生成按鈕 → false(單階段),兩階段排班按鈕 → true(兩階段)
   // 後端 two_phase=1 時走 Phase1 stop-after-first-solution + Phase2 hint 暖啟動
   const [twoPhaseMode, setTwoPhaseMode] = useState<boolean>(false);
@@ -5268,6 +5270,7 @@ export default function AdminPage() {
                   ...(cachedSeed ? { seed: String(cachedSeed) } : {}),
                   ...(rs ? { random_search: "1" } : {}),
                   ...(twoPhaseMode ? { two_phase: "1" } : {}),
+                  ...(multiSeed ? { multi_seed: "1" } : {}),
                 });
                 const { data } = await api.post(
                   `/schedule/generate?${params.toString()}`,
@@ -5938,7 +5941,16 @@ export default function AdminPage() {
                       <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
                         <button className="btn btn-gray btn-sm" onClick={() => setConfirmGenerate(false)}>取消</button>
                         <button className="btn btn-primary btn-sm" onClick={runGenerate}>確認生成</button>
-                        <span style={{ fontSize:12, color:"#78350f", fontWeight:600, marginLeft:12, whiteSpace:"nowrap" }}>隨機探索:</span>
+                      </div>
+                      <label
+                        title="每版同時用兩個 seed 各解一次(CPU 對半、總時間不變),留懲罰分較低的那個。不保證一定更好。重新整理頁面自動取消"
+                        style={{ display:"flex", alignItems:"center", gap:6, marginTop:10, cursor:"pointer", width:"fit-content" }}>
+                        <input type="checkbox" checked={multiSeed} onChange={e => setMultiSeed(e.target.checked)}
+                          style={{ width:15, height:15, accentColor:"#2563eb", cursor:"pointer" }} />
+                        <span style={{ fontSize:12, color:"#78350f", fontWeight:600 }}>多種子並跑</span>
+                      </label>
+                      <div style={{ display:"flex", gap:4, alignItems:"center", flexWrap:"wrap", marginTop:8 }}>
+                        <span style={{ fontSize:12, color:"#78350f", fontWeight:600, whiteSpace:"nowrap" }}>隨機探索:</span>
                         {GEN_PROFILES.map(p => {
                           const on = !!randomExplore[p.key];
                           return (
@@ -5958,7 +5970,7 @@ export default function AdminPage() {
                                 marginLeft:4,
                                 lineHeight:1.3,
                               }}>
-                              {p.label}
+                              {p.label.replace("優先", "")}
                             </button>
                           );
                         })}

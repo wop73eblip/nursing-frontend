@@ -5830,22 +5830,39 @@ export default function AdminPage() {
                                 <b style={{ color:"#111827", fontWeight:500 }}>{totalRequired - defaultDaily * n >= 0 ? "+" : ""}{totalRequired - defaultDaily * n}</b>
                               </div>
                             )}
-                            {extraOffThisCycle.length > 0 && (
-                              <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
-                                其他
-                              </div>
-                            )}
-                            {extraOffThisCycle.length > 0 && (
-                              <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#1e40af", borderTop:"1px solid #f3f4f6", flexWrap:"wrap", gap:6 }}>
-                                <span>🎁 多餘 OFF 分配(本期)</span>
-                                <span style={{ color:"#1e3a8a", fontWeight:500 }}>
-                                  {extraOffThisCycle.map(uid => {
-                                    const u = nurseUsers.find(x => x.uid === uid);
-                                    return u ? `${u.name}${u.halftime ? "(半)" : ""}` : uid;
-                                  }).join("、")}
-                                </span>
-                              </div>
-                            )}
+                            {(() => {
+                              // 想多放假(用特休 V):天數 = 問卷填的 N(1~3),沒填用全域 EXTRA_OFF_MIN_DAYS;與後端相同規則
+                              const _defN = Number(penaltyForm["EXTRA_OFF_MIN_DAYS"] ?? 1) || 1;
+                              const _rows = extraOffThisCycle
+                                .map(uid => {
+                                  const u = nurseUsers.find(x => x.uid === uid);
+                                  const days = Math.max(1, Math.min(3, Number(extraOffDaysByUid[uid] ?? _defN) || 1));
+                                  return { uid, name: u ? `${u.name}${u.halftime ? "(半)" : ""}` : uid, days };
+                                });
+                              if (_rows.length === 0) return null;
+                              const _total = _rows.reduce((a, r) => a + r.days, 0);
+                              const _afterMin = surplusMin - _total;
+                              const _afterMax = surplusMax - _total;
+                              const _fmt = (v: number) => `${v >= 0 ? "+" : ""}${v}`;
+                              const _afterStr = _afterMin === _afterMax ? _fmt(_afterMin) : `${_fmt(_afterMin)}~${_fmt(_afterMax)}`;
+                              return (
+                                <>
+                                  <div style={{ padding:"6px 12px", fontSize:11, color:"#9ca3af", background:"#f9fafb", borderTop:"1px solid #e5e7eb", fontWeight:500 }}>
+                                    想多放假(用特休 V,合計 {_total} 天)
+                                  </div>
+                                  {_rows.map(r => (
+                                    <div key={r.uid} style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b21a8", borderTop:"1px solid #f3f4f6" }}>
+                                      <span>🎁 {r.name}</span>
+                                      <b style={{ color:"#581c87", fontWeight:500 }}>+{r.days} 天</b>
+                                    </div>
+                                  ))}
+                                  <div style={{ display:"flex", justifyContent:"space-between", padding:"6px 12px", color:"#6b7280", borderTop:"1px solid #f3f4f6" }}>
+                                    <span>多餘人力扣掉想多放的天數</span>
+                                    <b style={{ color: _afterMin < 0 ? "#dc2626" : "#15803d", fontWeight:600 }}>{_afterStr}</b>
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                         </details>
                         {surplus < 0 && (

@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, Fragment } from "react";
+import DatePicker from "../components/DatePicker";
 import dayjs from "dayjs";
 import api from "../api";
 import { getAuth, clearAuth } from "../auth";
@@ -3220,9 +3221,11 @@ export default function AdminPage() {
                           <label style={{ display:"flex", alignItems:"center", gap:4, fontSize:11, color:"#64748b" }}
                                  title="此日期前視為 member(不算 leader/second),空白=整期生效。例:2/1 才升 second,填 2027-02-01;升格日過 30 天會自動清除">
                             升格日
-                            <input type="date"
+                            <DatePicker
                               value={getUserVal(u, "level_effective_from") ?? ""}
-                              onChange={e => setUserEdit(u.uid, { level_effective_from: e.target.value || "" })}
+                              min={cycle.start_date || undefined} max={cycle.end_date || undefined}
+                              clearable={false}
+                              onChange={v => setUserEdit(u.uid, { level_effective_from: v || "" })}
                               style={{ border:"1px solid #e5e7eb", borderRadius:6, padding:"3px 6px", fontSize:12, fontFamily:"inherit" }} />
                             {getUserVal(u, "level_effective_from") && (
                               <button onClick={() => setUserEdit(u.uid, { level_effective_from: "" })}
@@ -3455,8 +3458,8 @@ export default function AdminPage() {
                       {/* 班表開始日 */}
                       <div>
                         <label className="flabel">班表開始日</label>
-                        <input className="finput" type="date" value={cycle.start_date}
-                          onChange={e => handleStartDate(e.target.value)} />
+                        <DatePicker className="finput" value={cycle.start_date} clearable={false}
+                          onChange={v => handleStartDate(v)} />
                         {cycle.start_date && (
                           <div style={{ fontSize:12, color:"#1d4ed8", marginTop:5, fontWeight:500 }}>
                             {fmtDateDay(cycle.start_date)}
@@ -3467,8 +3470,8 @@ export default function AdminPage() {
                       {/* 班表結束日 */}
                       <div>
                         <label className="flabel">班表結束日</label>
-                        <input className="finput" type="date" value={cycle.end_date}
-                          onChange={e => handleEndDate(e.target.value)} />
+                        <DatePicker className="finput" value={cycle.end_date} clearable={false}
+                          onChange={v => handleEndDate(v)} />
                         {cycle.end_date && (
                           <div style={{ fontSize:12, color:"#1d4ed8", marginTop:5, fontWeight:500 }}>
                             {fmtDateDay(cycle.end_date)}
@@ -3513,8 +3516,8 @@ export default function AdminPage() {
                     <div style={{ maxWidth:380 }}>
                       <label className="flabel">護理師填表截止日期</label>
                       <div style={{ display:"flex", gap:8, alignItems:"stretch" }}>
-                        <input className="finput" type="date" value={cycle.deadline_date}
-                          onChange={e => setCycle(p=>({...p,deadline_date:e.target.value}))} style={{ flex:1, minWidth:0 }} />
+                        <DatePicker className="finput" value={cycle.deadline_date}
+                          onChange={v => setCycle(p=>({...p,deadline_date:v}))} style={{ flex:1, minWidth:0 }} />
                         {/* Native type="time":有時鐘 icon 可點開選,24 小時制取決於瀏覽器/OS locale
                             (中文 zh-TW 環境預設 24 小時;若你看到 AM/PM,調整 OS 時間格式) */}
                         <input className="finput deadline-time-input" type="time" step={60}
@@ -3546,14 +3549,13 @@ export default function AdminPage() {
                     <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
                       {(cycle.nurse_pred_blocked_dates || []).map((d, i) => (
                         <div key={i} style={{ display:"flex", gap:6, alignItems:"center" }}>
-                          <input
+                          <DatePicker
                             className="finput"
-                            type="date"
                             value={d}
                             min={cycle.start_date || undefined}
                             max={cycle.end_date || undefined}
-                            onChange={e => {
-                              const v = e.target.value;
+                            clearable={false}
+                            onChange={v => {
                               setCycle(p => {
                                 const arr = [...(p.nurse_pred_blocked_dates || [])];
                                 arr[i] = v;
@@ -3788,8 +3790,8 @@ export default function AdminPage() {
                   })}
                 </div>
                 <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:12 }}>
-                  <input type="date" value={holidayDateInput}
-                    onChange={e => setHolidayDateInput(e.target.value)}
+                  <DatePicker value={holidayDateInput}
+                    onChange={v => setHolidayDateInput(v)}
                     style={{ padding:"6px 10px", border:"1px solid #d1d5db", borderRadius:7, fontSize:13, fontFamily:"inherit" }} />
                   <button className="btn btn-primary" onClick={() => {
                     const v = (holidayDateInput || "").trim();
@@ -3949,8 +3951,10 @@ export default function AdminPage() {
                             {rulesForm.special_dates.map((sd, i) => (
                               <tr key={i} style={{ borderTop:"1px solid #f3f4f6" }}>
                                 <td style={{ padding:"8px 12px" }}>
-                                  <input type="date" value={sd.date}
-                                    onChange={e => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,date:e.target.value}:x)}))}
+                                  <DatePicker value={sd.date}
+                                    min={cycle.start_date || undefined} max={cycle.end_date || undefined}
+                                    clearable={false}
+                                    onChange={v => setRulesForm(p=>({...p,special_dates:p.special_dates.map((x,j)=>j===i?{...x,date:v}:x)}))}
                                     style={{ border:"1px solid #e5e7eb", borderRadius:6, padding:"4px 8px", fontFamily:"inherit", fontSize:13 }} />
                                 </td>
                                 {(["d","e","n"] as const).map(f => (
@@ -4687,8 +4691,8 @@ export default function AdminPage() {
                                 <span style={{ fontSize:11, background:"#f3f4f6", padding:"2px 7px", borderRadius:4 }}>{u.halftime ? "半職" : "全職"}</span>
                               </td>
                               <td style={{ textAlign:"center", padding:"10px 12px" }}>
-                                <input type="date" value={effDate}
-                                  onChange={e => setTermStaged(p => ({ ...p, [u.uid]: e.target.value || null }))}
+                                <DatePicker value={effDate}
+                                  onChange={v => setTermStaged(p => ({ ...p, [u.uid]: v || null }))}
                                   style={{ width:130, height:28, fontSize:12, textAlign:"center", border:"1px solid #e5e7eb", borderRadius:6, fontFamily:"inherit" }} />
                               </td>
                               <td style={{ textAlign:"center", padding:"10px 12px", fontWeight:500 }}>{eff} 天</td>
@@ -6440,8 +6444,8 @@ export default function AdminPage() {
                   {logFilterPopover === "date" && (
                     <span style={{ display:"inline-flex", alignItems:"center", gap:6, marginLeft:"auto" }}>
                       <span style={{ fontSize:11, color:"#6b7280" }}>篩選時間:</span>
-                      <input type="date" value={logFilterDate} onChange={e => { setLogFilterDate(e.target.value); setLogFilterPopover(null); }}
-                        style={{ fontSize:12, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6 }} autoFocus />
+                      <DatePicker value={logFilterDate} onChange={v => { setLogFilterDate(v); setLogFilterPopover(null); }}
+                        style={{ fontSize:12, padding:"4px 8px", border:"1px solid #d1d5db", borderRadius:6 }} autoOpen />
                       <button onClick={() => setLogFilterPopover(null)} style={{ background:"transparent", border:"none", color:"#9ca3af", cursor:"pointer", fontSize:16, lineHeight:1 }}>×</button>
                     </span>
                   )}
@@ -7048,8 +7052,10 @@ export default function AdminPage() {
                             <div style={{ fontSize:12, fontWeight:700, color: side === "a" ? "#2563eb" : "#db2777", minWidth:50, paddingTop:6 }}>
                               {side === "a" ? "A 組" : "B 組"}
                             </div>
-                            <input type="date"
-                              onChange={e => { toggleDate(idx, side, e.target.value); e.target.value = ""; }}
+                            <DatePicker value=""
+                              min={cycle.start_date || undefined} max={cycle.end_date || undefined}
+                              placeholder="+ 新增日期" clearable={false}
+                              onChange={v => { if (v) toggleDate(idx, side, v); }}
                               style={{ padding:"5px 8px", border:"1px dashed #d1d5db", borderRadius:6, fontSize:12 }}
                               title={`新增 ${side.toUpperCase()} 組日期`} />
                             <div style={{ display:"flex", flexWrap:"wrap", gap:4, flex:1 }}>
@@ -7220,21 +7226,21 @@ export default function AdminPage() {
                         <option key={u.uid} value={u.uid}>{u.name || u.uid}</option>
                       ))}
                     </select>
-                    <input
-                      type="date"
+                    <DatePicker
                       value={row.start_date}
                       min={cycle.start_date}
                       max={cycle.end_date}
-                      onChange={(e) => setRestrictDraft(rows => rows.map((r,i) => i===idx ? { ...r, start_date: e.target.value } : r))}
+                      clearable={false}
+                      onChange={(v) => setRestrictDraft(rows => rows.map((r,i) => i===idx ? { ...r, start_date: v } : r))}
                       style={{ padding:"5px 8px", borderRadius:6, border:"1px solid #d1d5db", fontSize:13 }}
                     />
                     <span style={{ color:"#9ca3af", fontSize:12 }}>~</span>
-                    <input
-                      type="date"
+                    <DatePicker
                       value={row.end_date}
                       min={cycle.start_date}
                       max={cycle.end_date}
-                      onChange={(e) => setRestrictDraft(rows => rows.map((r,i) => i===idx ? { ...r, end_date: e.target.value } : r))}
+                      clearable={false}
+                      onChange={(v) => setRestrictDraft(rows => rows.map((r,i) => i===idx ? { ...r, end_date: v } : r))}
                       style={{ padding:"5px 8px", borderRadius:6, border:"1px solid #d1d5db", fontSize:13 }}
                     />
                     <div style={{ display:"flex", gap:4, alignItems:"center", marginLeft:4 }}>
@@ -7546,9 +7552,9 @@ export default function AdminPage() {
               </div>
               <div>
                 <div style={{ fontSize:12, color:"#6b7280", marginBottom:4 }}>最後上班日</div>
-                <input type="date" value={termDialog.date}
+                <DatePicker value={termDialog.date}
                   min={cycle.start_date} max={cycle.end_date}
-                  onChange={e => setTermDialog(d => d && ({ ...d, date: e.target.value }))}
+                  onChange={v => setTermDialog(d => d && ({ ...d, date: v }))}
                   style={{ width:"100%", height:34, fontSize:13, border:"1px solid #e5e7eb", borderRadius:6, padding:"0 8px", fontFamily:"inherit" }} />
               </div>
             </div>

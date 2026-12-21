@@ -87,12 +87,18 @@ function shiftColor(code: string, offShifts: ShiftDef[]) { return isOff(code, of
 // ─── 班別 Modal
 function ShiftModal({
   date, nurseName, current, workShifts, restShifts, offShifts, onSelect, onClose,
+  avoidOptions, avoid, onAvoid,
 }: {
   date: string; nurseName: string; current: string;
   workShifts: ShiftDef[]; restShifts: ShiftDef[]; offShifts: ShiftDef[];
   onSelect: (s: string | null) => void; onClose: () => void;
+  avoidOptions?: string[]; avoid?: string[]; onAvoid?: (codes: string[]) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // 「不要某班」:可複選,至少留一種能排
+  const [avSel, setAvSel] = useState<string[]>(avoid || []);
+  const avAll = !!avoidOptions && avoidOptions.length > 0 && avoidOptions.every(c => avSel.includes(c));
+  const avChanged = (avoid || []).slice().sort().join(",") !== avSel.slice().sort().join(",");
   useEffect(() => {
     const fn = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
     document.addEventListener("mousedown", fn);
@@ -137,6 +143,39 @@ function ShiftModal({
               title={s.label}>{s.code}</button>
           ))}
         </div>
+        {onAvoid && avoidOptions && avoidOptions.length > 0 && (
+          <div data-avoid-section style={{ marginTop:12, paddingTop:10, borderTop:"1px dashed #ddd6fe" }}>
+            <div style={{ fontSize:11, fontWeight:700, color:"#7c3aed", marginBottom:6 }}>
+              不要(可複選,一定遵守;跟上面的班擇一)
+            </div>
+            <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+              {avoidOptions.map(c => {
+                const on = avSel.includes(c);
+                return (
+                  <button key={c} data-avoid-code={c}
+                    onClick={() => setAvSel(prev => on ? prev.filter(x => x !== c) : [...prev, c])}
+                    style={{ ...btn, color:"#7c3aed", border: on ? "2px solid #7c3aed" : "1.5px dashed #c4b5fd",
+                      background: on ? "#ede9fe" : "#faf5ff" }}>
+                    不要{c}
+                  </button>
+                );
+              })}
+            </div>
+            {avAll && <div style={{ fontSize:11, color:"#dc2626", marginTop:6 }}>不能全部都不要,至少要留一種能排</div>}
+            <div style={{ display:"flex", gap:6, marginTop:8 }}>
+              <button data-avoid-apply disabled={avAll || !avChanged}
+                onClick={() => onAvoid(avSel)}
+                style={{ ...btn, flex:1, color:"#fff", border:"none",
+                  background: (avAll || !avChanged) ? "#c4b5fd" : "#7c3aed",
+                  cursor: (avAll || !avChanged) ? "not-allowed" : "pointer" }}>
+                {avSel.length === 0 ? "清除「不要」" : `套用:不要${avSel.join("、")}`}
+              </button>
+            </div>
+            {current && avSel.length > 0 && avChanged && (
+              <div style={{ fontSize:11, color:"#9ca3af", marginTop:4 }}>套用後會清掉這格的「{current}」</div>
+            )}
+          </div>
+        )}
         {current && (<>
           <div style={{ borderTop:"1px solid #f3f4f6", margin:"10px 0 6px" }} />
           <button onClick={() => onSelect(null)} style={{ width:"100%", padding:7, background:"none", border:"none", color:"#9ca3af", fontSize:12, cursor:"pointer", fontFamily:"inherit" }}>✕ 清除班別</button>
@@ -412,6 +451,8 @@ export default function AdminPage() {
   const [extraOffThisCycle, setExtraOffThisCycle] = useState<string[]>([]);
   // 「多餘 OFF 絕對不能多給」名單(本期限定,管理者填)
   const [noExtraOff, setNoExtraOff] = useState<string[]>([]);
+  // 「某天不要某班」(管理員填,硬規則):{uid: {date: ["OFF","D","E","N"]}};存在 rules,匯入班表後仍保留
+  const [avoidShifts, setAvoidShifts] = useState<Record<string, Record<string, string[]>>>({});
   // per-uid 想多休天數(問卷填的 N,範圍 1~3),從後端 extra_off_days_by_uid 載入
   const [extraOffDaysByUid, setExtraOffDaysByUid] = useState<Record<string, number>>({});
   // 離職記錄 dialog
@@ -1460,6 +1501,7 @@ export default function AdminPage() {
       if (r.forbidden_date_pairs && Array.isArray(r.forbidden_date_pairs)) setForbiddenDatePairs(r.forbidden_date_pairs);
       if (r.extra_off_this_cycle && Array.isArray(r.extra_off_this_cycle)) setExtraOffThisCycle(r.extra_off_this_cycle);
       if (Array.isArray(r.no_extra_off_this_cycle)) setNoExtraOff(r.no_extra_off_this_cycle);
+      if (r.avoid_shifts && typeof r.avoid_shifts === "object") setAvoidShifts(r.avoid_shifts);
       if (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") setExtraOffDaysByUid(r.extra_off_days_by_uid);
       if (r.shifts?.work) { setWorkShifts(r.shifts.work); setEditWorkShifts(r.shifts.work); }
       if (r.shifts?.rest) { setRestShifts(r.shifts.rest); setEditRestShifts(r.shifts.rest); }
@@ -1843,6 +1885,12 @@ export default function AdminPage() {
         payload.extra_off_this_cycle = [];
         payload.extra_off_days_by_uid = {};
         payload.no_extra_off_this_cycle = [];
+        const prunedAvoid: Record<string, Record<string, string[]>> = {};
+        for (const [au, dm] of Object.entries(avoidShifts)) {
+          const keep = Object.fromEntries(Object.entries(dm).filter(([dd]) => inCycle(dd)));
+          if (Object.keys(keep).length) prunedAvoid[au] = keep;
+        }
+        payload.avoid_shifts = prunedAvoid;
         const s = cycle.start_date;
         const e = cycle.end_date;
         const inCycle = (d: string) => !!d && d >= s && d <= e;
@@ -1867,6 +1915,7 @@ export default function AdminPage() {
         setExtraOffThisCycle([]);
         setExtraOffDaysByUid({});
         setNoExtraOff([]);
+        if (payload.avoid_shifts) setAvoidShifts(payload.avoid_shifts);
         setRulesForm(newScheduling);
         setShiftRestrictions(newRestrictions);
         setSavedRules(newScheduling);
@@ -1927,6 +1976,21 @@ export default function AdminPage() {
   }
 
   // ─── 預班健檢:掃描 schedule + users + cycle 找違規 ─────────
+  // 「不要某班」存檔:先讀最新 rules 再改這一格,避免蓋掉別人剛改的
+  async function saveAvoid(uid: string, date: string, codes: string[]) {
+    let base = avoidShifts;
+    try {
+      const { data } = await api.get("/rules");
+      const cur = data?.rules?.avoid_shifts;
+      if (cur && typeof cur === "object") base = cur;
+    } catch {}
+    const next: Record<string, Record<string, string[]>> = { ...base };
+    const m = { ...(next[uid] || {}) };
+    if (codes.length) m[date] = codes; else delete m[date];
+    if (Object.keys(m).length) next[uid] = m; else delete next[uid];
+    setAvoidShifts(next);
+    await api.post("/rules", { rules: { avoid_shifts: next } });
+  }
   const [healthLoading, setHealthLoading] = useState(false);
   async function runHealthCheck() {
     const critical: string[] = [];
@@ -2965,13 +3029,16 @@ export default function AdminPage() {
                           + (isAnchor    ? " is-anchor"     : "");
                         // isRef 時完整覆蓋 style，避免綠色底色/外框
                         // isTerm (離職後):灰底、不可編輯,最高優先覆蓋
+                        const cellAvoid = avoidShifts[u.uid]?.[d] || [];
                         const cellFinalStyle: React.CSSProperties = isTerm
                           ? { background: "#f3f4f6", border: "1.5px solid transparent", color: "#d1d5db", cursor: "not-allowed", fontWeight: 400 }
                           : isRef
                             ? row?.shift
                               ? { background: "transparent", border: "1.5px solid transparent", color: "#000000", fontWeight: 700 }
                               : { background: "transparent", border: "1.5px solid transparent", color: "#555555" }
-                            : style;
+                            : (!row?.shift && cellAvoid.length)
+                              ? { ...style, background: "#f5f3ff", border: "1.5px dashed #a78bfa", color: "#7c3aed", fontWeight: 700, fontSize: 11 }
+                              : style;
 
                         function handleClick(e: React.MouseEvent) {
                           // 離職後格子:完全不可點擊
@@ -3055,6 +3122,8 @@ export default function AdminPage() {
                               data-nurse-uid={u.uid}
                               data-date={d}
                               data-shift={row?.shift ?? ""}
+                              data-avoid={cellAvoid.join(",") || undefined}
+                              title={cellAvoid.length ? `不要 ${cellAvoid.join("、")}(一定遵守)` : undefined}
                               onClick={isTerm ? undefined : handleClick}
                               onMouseDown={isTerm ? undefined : handleMouseDown}
                               onMouseEnter={isTerm ? undefined : handleMouseEnter}
@@ -3062,7 +3131,7 @@ export default function AdminPage() {
                               onTouchMove={isTerm ? undefined : handleCellTouchMove}
                               onTouchEnd={isTerm ? undefined : handleCellTouchEnd}
                             >
-                              {isTerm ? "─" : (row?.shift ?? "+")}
+                              {isTerm ? "─" : (row?.shift ?? (cellAvoid.length ? `✕${cellAvoid.map(c => c === "OFF" ? "休" : c).join("")}` : "+"))}
                             </span>
                           </td>
                         );
@@ -7417,11 +7486,34 @@ export default function AdminPage() {
           workShifts={workShifts}
           restShifts={restShifts}
           offShifts={offShifts}
+          avoidOptions={(() => {
+            const nu = nurseUsers.find(u => u.uid === popup.nurseUid);
+            return [...attrShifts(nu?.attr || "輪班DEN").filter(c => ["D","E","N"].includes(c)), "OFF"];
+          })()}
+          avoid={avoidShifts[popup.nurseUid]?.[popup.date] || []}
+          onAvoid={async (codes) => {
+            const nurseUid = popup!.nurseUid;
+            const date     = popup!.date;
+            const nurseName = popup!.nurseName;
+            setPopup(null);
+            try {
+              const cur = schedule.find(r => r.nurse_uid === nurseUid && r.date === date)?.shift;
+              if (codes.length && cur) await updateShift(nurseUid, date, null);   // 同一格擇一
+              await saveAvoid(nurseUid, date, codes);
+              showToast(codes.length ? `✓ ${nurseName} ${date} 不要${codes.join("、")}` : `✓ 已清除 ${nurseName} ${date} 的「不要」`);
+            } catch {
+              showToast("✗「不要」儲存失敗,請重試", false);
+            }
+          }}
           onSelect={async (shift) => {
             // 先讀取再關閉，避免 popup 被清空後取不到值
             const nurseUid = popup!.nurseUid;
             const date     = popup!.date;
             const nurseName = popup!.nurseName;
+            // 同一格擇一:填了班就清掉這格的「不要」
+            if (shift && (avoidShifts[nurseUid]?.[date] || []).length) {
+              saveAvoid(nurseUid, date, []).catch(() => showToast("✗ 清除「不要」失敗", false));
+            }
             console.log("[onSelect] shift=", shift, "nurseUid=", nurseUid, "date=", date);
             setPopup(null);
             // 屬性衝突警告

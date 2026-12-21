@@ -293,6 +293,8 @@ export default function NursePage() {
   const [lockFirstDay, setLockFirstDay] = useState(true);
   const [blockedDates, setBlockedDates] = useState<string[]>([]);
   const [restrictFirstWeekend, setRestrictFirstWeekend] = useState(true);
+  // 管理員設定的「某天不要某班」(只能看、不能改;算進預班天數上限)
+  const [myAvoid, setMyAvoid] = useState<Record<string, string[]>>({});
   const [maxPredDays, setMaxPredDays] = useState(0);   // 預班上限（白班/小夜/大夜/OFF 天數），0＝不限
   // 本期「願意多放假」(當月限定,排完清空)
   const [wantMoreOff, setWantMoreOff] = useState(false);
@@ -386,13 +388,14 @@ export default function NursePage() {
   const isCountedShift = (s?: string | null) => !!s && (workShifts.includes(s) || s === "OFF");
   const cycleDaySet = new Set(days);
   const countedPredDays = Object.entries(mySchedule)
-    .filter(([d, v]) => cycleDaySet.has(d) && isCountedShift(v.shift)).length;
+    .filter(([d, v]) => cycleDaySet.has(d) && isCountedShift(v.shift)).length
+    + days.filter(d => (myAvoid[d] || []).length > 0 && !isCountedShift(mySchedule[d]?.shift)).length;
   // 檢查：把 dates 填成 newShift 後，計入格數是否超過上限
   function predLimitBlocked(dates: string[], newShift: string | null): boolean {
     if (!iAmFullTime || maxPredDays <= 0) return false;
     if (!isCountedShift(newShift)) return false;         // 填半/V/清除 不受限
     // 只看本週期內、且原本「未計入」的日期才會讓計數 +1
-    const adds = dates.filter(d => cycleDaySet.has(d) && !isCountedShift(mySchedule[d]?.shift)).length;
+    const adds = dates.filter(d => cycleDaySet.has(d) && !isCountedShift(mySchedule[d]?.shift) && !(myAvoid[d] || []).length).length;
     return countedPredDays + adds > maxPredDays;
   }
 
@@ -424,6 +427,8 @@ export default function NursePage() {
         const r = data.rules ?? {};
         const list: string[] = Array.isArray(r.extra_off_this_cycle) ? r.extra_off_this_cycle : [];
         const daysMap: Record<string, number> = (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") ? r.extra_off_days_by_uid : {};
+        const av = (r.avoid_shifts && typeof r.avoid_shifts === "object" && r.avoid_shifts[user.uid]) || {};
+        setMyAvoid(prev => JSON.stringify(prev) === JSON.stringify(av) ? prev : av);
         const next = list.includes(user.uid);
         setWantMoreOff(prev => prev === next ? prev : next);
         // 自己在名單:讀 N(1~3);不在就保留當前 UI 選值供再次勾選用
@@ -433,6 +438,7 @@ export default function NursePage() {
         }
       } catch {}
     };
+    poll();
     const id = setInterval(poll, 10000);
     return () => clearInterval(id);
   }, [user?.uid]);
@@ -1347,7 +1353,9 @@ export default function NursePage() {
                         const isDay1Locked = lockFirstDay && cycleRange && d === cycleRange.start;
                         const isBlockedByAdmin = isMe && blockedDates.includes(d);
                         // 管理員禁止預班的日期:等同第一天鎖定行為(灰底、不可點),但 icon 不同
-                        const isLockedAny = isDay1Locked || isBlockedByAdmin;
+                        const avoidHere = isMe && !shift ? (myAvoid[d] || []) : [];
+                        const isAvoidSet = avoidHere.length > 0;
+                        const isLockedAny = isDay1Locked || isBlockedByAdmin || isAvoidSet;
                         // 管理員填入：updated_by 不是本人
                         const isAdminFilled = !!shift && !!entry?.updated_by && entry.updated_by !== n.uid;
 
@@ -1360,6 +1368,7 @@ export default function NursePage() {
                         const title = !isMe ? undefined
                           : isDay1Locked ? "第一天已鎖定，無法修改"
                           : isBlockedByAdmin ? "本日不開放預班(管理員設定)"
+                          : isAvoidSet ? `管理員設定:這天不要 ${avoidHere.join("、")}(算在預班天數內,要改請找管理員)`
                           : mismatch ? `⚠ 與輪班屬性「${myAttr}」不符，點擊可修改`
                           : confirmed ? "已確認送出，點擊可申請修改"
                           : shift ? "已填入（待確認），點擊修改"
@@ -1414,7 +1423,7 @@ export default function NursePage() {
                               onTouchStart={isMe && !isSuperAdmin && !isLockedAny ? (e) => handleCellTouchStart(e, d, ni) : undefined}
                               title={title}
                             >
-                              {shift ?? (isMe ? "+" : "")}
+                              {shift ?? (isAvoidSet ? <span data-avoid={avoidHere.join(",")} style={{ color:"#7c3aed", fontWeight:700, fontSize:11 }}>✕{avoidHere.map(c => c === "OFF" ? "休" : c).join("")}</span> : (isMe ? "+" : ""))}
                               {isDay1Locked && !shift && isMe && <span style={{ fontSize: 8, opacity: .5 }}>🔒</span>}
                               {isBlockedByAdmin && !shift && isMe && <span style={{ fontSize: 8, opacity: .5 }}>🚫</span>}
                             </span>

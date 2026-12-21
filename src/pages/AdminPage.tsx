@@ -1921,7 +1921,8 @@ export default function AdminPage() {
   }
 
   // ─── 預班健檢:掃描 schedule + users + cycle 找違規 ─────────
-  function runHealthCheck() {
+  const [healthLoading, setHealthLoading] = useState(false);
+  async function runHealthCheck() {
     const critical: string[] = [];
     const warning: string[] = [];
     const info: string[] = [];
@@ -2073,10 +2074,11 @@ export default function AdminPage() {
         if (kinds.size > 2) {
           critical.push(`【H4 每週 ≤ 2 種班別】${u.name} ${week[0]}~${week[week.length-1]}:${[...kinds].join("/")}(${kinds.size} 種)`);
         }
+        // 一例一休:已填的 OFF/半 + 空白格(生成時可排成 OFF)仍不到 2 天,才是真的排不出來
         if (!u.halftime && one_in_seven && offCount < 2) {
-          const filled = week.filter(d => sch[d]).length;
-          if (filled >= 5) {
-            warning.push(`【一例一休】${u.name} ${week[0]}~${week[week.length-1]} 僅 ${offCount} 天 OFF(需至少 2)`);
+          const emptyCnt = week.filter(d => !sch[d]).length;
+          if (offCount + emptyCnt < 2) {
+            critical.push(`【一例一休】${u.name} ${week[0]}~${week[week.length-1]} 已填 ${offCount} 天 OFF、空白 ${emptyCnt} 格,湊不到每週 2 天休(特休 V 不能抵);請把一格上班改成 OFF`);
           }
         }
         if (!u.halftime && offCount > weekly_max_off_total) {
@@ -2092,6 +2094,20 @@ export default function AdminPage() {
     info.push(`已確認班別數:${confCount} 格`);
     const termCount = activeTerminated.length;
     if (termCount > 0) info.push(`離職者:${termCount} 位(班表範圍已按在職日切短)`);
+    // 後端預先檢查(與生成程式同一套規則):比例、每日人數/leader、應休、孤立日、日期互斥、連休 2 天…
+    // 前端已檢查的類別(反向班/連續上班/每週兩種班/一例一休)不重複列
+    setHealthLoading(true);
+    try {
+      const res = await api.get("/schedule/precheck");
+      const dup = ["【反向班預填】", "【連續上班", "【每週超過兩種班】", "【一例一休衝突】"];
+      const keep = (m: string) => !dup.some(p => m.startsWith(p));
+      critical.push(...((res.data?.critical || []) as string[]).filter(keep));
+      warning.push(...((res.data?.warning || []) as string[]).filter(keep));
+    } catch (e: any) {
+      warning.push(`後端檢查(比例/人數/leader 等)暫時無法執行:${e?.response?.data?.detail || e?.message || e}`);
+    } finally {
+      setHealthLoading(false);
+    }
     setHealthResult({ critical, warning, info });
   }
 
@@ -6022,10 +6038,10 @@ export default function AdminPage() {
                       </button>
                       <button
                         className="btn btn-outline"
-                        disabled={!dCycleIsSet}
+                        disabled={!dCycleIsSet || healthLoading}
                         onClick={runHealthCheck}
-                        title="掃描預班/已確認班別,找出反向班、屬性衝突、連續上班超限、每週 OFF 不足等問題">
-                        🔍 健檢
+                        title="掃描預班/已確認班別與排班規則,找出一定排不出來的問題(反向班、連續上班、班次比例、每日人數/leader、應休、孤立日…)">
+                        {healthLoading ? "⏳ 健檢中…" : "🔍 健檢"}
                       </button>
                     </div>
                   )}

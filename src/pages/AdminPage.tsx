@@ -250,6 +250,7 @@ const TOP_LEVEL_LABELS: Record<string, string> = {
   forbidden_date_pairs: "日期互斥",
   shifts: "班別設定",
   extra_off_this_cycle: "多餘 OFF 分配",
+  no_extra_off_this_cycle: "多餘 OFF 不能多給",
   prev_cycle_counts: "上週期 DEN 計數",
   ratio: "輪班比例",
   ratio_overrides: "個別護理師比例覆蓋",
@@ -409,6 +410,8 @@ export default function AdminPage() {
   const [forbiddenPairs, setForbiddenPairs] = useState<ForbiddenPair[]>([]);
   // 本期多餘 OFF 優先分配(當月限定,排完後可清空)
   const [extraOffThisCycle, setExtraOffThisCycle] = useState<string[]>([]);
+  // 「多餘 OFF 絕對不能多給」名單(本期限定,管理者填)
+  const [noExtraOff, setNoExtraOff] = useState<string[]>([]);
   // per-uid 想多休天數(問卷填的 N,範圍 1~3),從後端 extra_off_days_by_uid 載入
   const [extraOffDaysByUid, setExtraOffDaysByUid] = useState<Record<string, number>>({});
   // 離職記錄 dialog
@@ -1456,6 +1459,7 @@ export default function AdminPage() {
       if (r.forbidden_pairs && Array.isArray(r.forbidden_pairs)) setForbiddenPairs(r.forbidden_pairs);
       if (r.forbidden_date_pairs && Array.isArray(r.forbidden_date_pairs)) setForbiddenDatePairs(r.forbidden_date_pairs);
       if (r.extra_off_this_cycle && Array.isArray(r.extra_off_this_cycle)) setExtraOffThisCycle(r.extra_off_this_cycle);
+      if (Array.isArray(r.no_extra_off_this_cycle)) setNoExtraOff(r.no_extra_off_this_cycle);
       if (r.extra_off_days_by_uid && typeof r.extra_off_days_by_uid === "object") setExtraOffDaysByUid(r.extra_off_days_by_uid);
       if (r.shifts?.work) { setWorkShifts(r.shifts.work); setEditWorkShifts(r.shifts.work); }
       if (r.shifts?.rest) { setRestShifts(r.shifts.rest); setEditRestShifts(r.shifts.rest); }
@@ -1838,6 +1842,7 @@ export default function AdminPage() {
       if (cycleChanged) {
         payload.extra_off_this_cycle = [];
         payload.extra_off_days_by_uid = {};
+        payload.no_extra_off_this_cycle = [];
         const s = cycle.start_date;
         const e = cycle.end_date;
         const inCycle = (d: string) => !!d && d >= s && d <= e;
@@ -1861,10 +1866,11 @@ export default function AdminPage() {
       if (cycleChanged) {
         setExtraOffThisCycle([]);
         setExtraOffDaysByUid({});
+        setNoExtraOff([]);
         setRulesForm(newScheduling);
         setShiftRestrictions(newRestrictions);
         setSavedRules(newScheduling);
-        const msgParts = ["本期多休名單已清空"];
+        const msgParts = ["本期多休名單與不能多給名單已清空"];
         if (removedSpecial > 0) msgParts.push(`移除 ${removedSpecial} 個週期外特殊日期`);
         if (removedRestrict > 0) msgParts.push(`移除 ${removedRestrict} 條週期外班別限制`);
         showToast(`✓ 週期設定已儲存(${msgParts.join('、')})`);
@@ -3748,7 +3754,7 @@ export default function AdminPage() {
                         }
                       }} style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:7, fontSize:13, fontFamily:"inherit", maxWidth:200 }}>
                         <option value="">+ 新增護理師(自動儲存)…</option>
-                        {nurseUsers.filter(u => !extraOffThisCycle.includes(u.uid)).map(u => (
+                        {nurseUsers.filter(u => !extraOffThisCycle.includes(u.uid) && !noExtraOff.includes(u.uid)).map(u => (
                           <option key={u.uid} value={u.uid}>{u.name || u.uid}{u.halftime ? " (半)" : ""}</option>
                         ))}
                       </select>
@@ -3767,6 +3773,64 @@ export default function AdminPage() {
                         }} style={{ background:"#fee2e2", color:"#b91c1c", borderColor:"#fecaca" }}>清空</button>
                       )}
                     </div>
+                  </div>
+
+                  <div className="setting-section">
+                    <div className="setting-title">🚫 多餘 OFF 絕對不能多給(本期限定)</div>
+                    <div style={{ fontSize:12, color:"#6b7280", marginBottom:10, lineHeight:1.6 }}>
+                      名單內的人 OFF <b>剛好等於應休天數</b>,不會多給 OFF,也不會被排額外特休 V(硬規則)。人力過剩時多餘 OFF 只分給名單外的人。
+                      預填 OFF 已超過應休時不讓步,健檢會報紅色,請先改預班。只有管理者能設定;換新週期自動清空。
+                    </div>
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:6, padding:"10px 12px", border:"1px dashed #d1d5db", borderRadius:8, minHeight:44, background:"#fafafa", marginBottom:10 }}>
+                      {noExtraOff.length === 0 && (
+                        <span style={{ fontSize:12, color:"#9ca3af", alignSelf:"center" }}>目前沒有指定</span>
+                      )}
+                      {noExtraOff.map(uid => {
+                        const u = nurseUsers.find(x => x.uid === uid);
+                        if (!u) return null;
+                        return (
+                          <span key={uid} data-noextra={uid} style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"4px 10px", background:"#fee2e2", color:"#b91c1c", borderRadius:14, fontSize:12 }}>
+                            {u.name || uid}
+                            <span role="button" aria-label={`移除 ${u.name || uid}`} onClick={() => {
+                              const next = noExtraOff.filter(x => x !== uid);
+                              setNoExtraOff(next);
+                              api.post("/rules", { rules: { no_extra_off_this_cycle: next } })
+                                .then(() => showToast(`✓ 已移除 ${u.name || uid}(共 ${next.length} 人)`))
+                                .catch(() => showToast("✗ 移除失敗,請重試", false));
+                            }} style={{ cursor:"pointer", fontWeight:700, marginLeft:2 }}>×</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+                      <select aria-label="新增不能多給 OFF 的護理師" value="" onChange={e => {
+                        const v = e.target.value;
+                        if (v && !noExtraOff.includes(v)) {
+                          const next = [...noExtraOff, v];
+                          setNoExtraOff(next);
+                          const nm = nurseUsers.find(u => u.uid === v)?.name || v;
+                          api.post("/rules", { rules: { no_extra_off_this_cycle: next } })
+                            .then(() => showToast(`✓ 已加入 ${nm}(共 ${next.length} 人)`))
+                            .catch(() => showToast("✗ 加入後儲存失敗,請重試", false));
+                        }
+                      }} style={{ padding:"7px 10px", border:"1px solid #d1d5db", borderRadius:7, fontSize:13, fontFamily:"inherit", maxWidth:200 }}>
+                        <option value="">+ 新增護理師(自動儲存)…</option>
+                        {nurseUsers.filter(u => !noExtraOff.includes(u.uid) && !extraOffThisCycle.includes(u.uid)).map(u => (
+                          <option key={u.uid} value={u.uid}>{u.name || u.uid}{u.halftime ? " (半)" : ""}</option>
+                        ))}
+                      </select>
+                      {noExtraOff.length > 0 && (
+                        <button className="btn" onClick={() => {
+                          if (!confirm("確定清空本期「不能多給」名單?")) return;
+                          setNoExtraOff([]);
+                          api.post("/rules", { rules: { no_extra_off_this_cycle: [] } })
+                            .then(() => showToast("✓ 已清空"));
+                        }} style={{ background:"#fee2e2", color:"#b91c1c", borderColor:"#fecaca" }}>清空</button>
+                      )}
+                    </div>
+                    {extraOffThisCycle.length > 0 && (
+                      <div style={{ fontSize:11, color:"#9ca3af", marginTop:6 }}>已在「🎁 多餘 OFF 分配」名單的人不會出現在選單(兩份名單不能重複)</div>
+                    )}
                   </div>
 
                 </div>

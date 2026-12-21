@@ -1244,7 +1244,13 @@ export default function NursePage() {
                         setWantMoreOff(nextEnabled);
                         if (nextEnabled) setWantMoreOffDays(n);
                         try {
-                          await api.post("/my-extra-off", { enabled: nextEnabled, days: n });
+                          const { data: _r } = await api.post("/my-extra-off", { enabled: nextEnabled, days: n });
+                          if (_r && _r.ok === false) {
+                            setWantMoreOff(prevEnabled);
+                            setWantMoreOffDays(prevDays);
+                            showToast(`✗ ${_r.message || "無法登記"}`, true);
+                            return;
+                          }
                           showToast(n === 0 ? "✓ 已取消本期多放假登記" : `✓ 已登記本期想多休 ${n} 天`);
                         } catch {
                           setWantMoreOff(prevEnabled);

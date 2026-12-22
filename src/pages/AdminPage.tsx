@@ -4270,13 +4270,13 @@ export default function AdminPage() {
                       { key:"EXCESS_SWITCH_PENALTY",  label:"S1 多餘換班",       def:1500, min:0, max:20000, cat:"S1 順班",     tip:"S1:輪班超過必要換班數的每次罰。拉高 → 班表更整齊、少換班,代價可能孤立日增加" },
                       { key:"DIRECT_SWITCH_PENALTY",  label:"S1 沒休就換",       def:1000, min:0, max:20000, cat:"S1 順班",     tip:"S1:沒先排 OFF 就直接切換每次罰(必要/多餘都加)。預設 1000(拉高避免 E E N N 連環爛 pattern)" },
                       { key:"DIRECT_SWITCH_HARD_CAP", label:"H21 沒休就換硬上限",def:1,    min:-1, max:5,    cat:"S1 順班",     tip:"H21 硬規則:每人全週期「沒休就換」次數上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1。離職者也適用。設 0 時人力緊可能 INFEASIBLE" },
-                      { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:500,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
+                      { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:450,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
                       { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:900,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰" },
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"S4 比例/公平", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
                       { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期累計目標(軟,天)", def:3,   min:0, max:10,     cat:"S4 比例/公平", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
                       { key:"H14_SOFT_PENALTY",       label:"H14 雙週超額每天罰",   def:2500,  min:0, max:20000, cat:"S4 比例/公平", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 2500(高於 DIST_PENALTY 900,solver 會優先滿足 H14);設 0=完全不罰(等同關閉 H14)" },
                       { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"S5 休假公平", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
-                      { key:"OVER_OFF_PENALTY_HALF",  label:"R2 半職超休罰",     def:500,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職 OFF 天數超過應休 quota 每天罰(通常低於全職,鼓勵 solver 給半職多 OFF)" },
+                      { key:"OVER_OFF_PENALTY_HALF",  label:"R2 半職超休罰",     def:300,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職 OFF 天數超過應休 quota 每天罰(通常低於全職,鼓勵 solver 給半職多 OFF)" },
                       { key:"OVER_OFF_PENALTY_FULL",  label:"R2 全職超休罰",     def:1500, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職 OFF 天數超過應休 quota 每天罰(比半職重 → 多餘 OFF 優先給半職填滿)" },
                       { key:"SLACK_PENALTY_HALF",     label:"R2 半職縮減應休罰", def:1000, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職使用 off_slack(未達應休)每天罰(拉高 → 強逼給半職滿 OFF,配 OVER_OFF_HALF 低)" },
                       { key:"SLACK_PENALTY_FULL",     label:"R2 全職縮減應休罰", def:200,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職使用 off_slack(未達應休)每天罰(低於半職是刻意的:如果非要縮就縮全職)" },
@@ -4287,14 +4287,14 @@ export default function AdminPage() {
                       { key:"ISOLATED_MAX_TOTAL",     label:"全體孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"S2 孤立日", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },
                       { key:"ISO_MAX_PER_NURSE",      label:"H18 全職孤立日硬上限",def:2,   min:-1, max:10,   cat:"S2 孤立日", tip:"H18:每位全職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 2" },
                       { key:"ISO_MAX_PER_NURSE_HT",   label:"H18 半職孤立日硬上限",def:1,   min:-1, max:10,   cat:"S2 孤立日", tip:"H18:每位半職整週期的孤立日硬上限。-1=不限制;0=完全禁止;N>0 就是 ≤ N;預設 1" },
-                      { key:"FIX_PENALTY",            label:"S3 固定班偏離",     def:500,  min:0, max:20000, cat:"S3 固定班",   tip:"S3:固定班偏離其班種每格罰(與 H10 硬上限 ≤2 格並存)" },
+                      { key:"FIX_PENALTY",            label:"S3 固定班偏離",     def:1200,  min:0, max:20000, cat:"S3 固定班",   tip:"S3:固定班偏離其班種每格罰(與 H10 硬上限 ≤2 格並存)" },
                       { key:"ULTRA_SHORT_BLOCK_PENALTY", label:"S8 超短塊(1天)罰",  def:3000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S8:同種班連續只 1 天(前後都不是同班)每塊罰;比 2 天塊更痛;全職套用" },
                       { key:"SHORT_BLOCK_PENALTY",    label:"S8 短塊(2天)罰",     def:800,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S8:同種班連續 2 天每塊罰;比 1 天塊輕;全職套用" },
                       { key:"MID_BLOCK_REWARD",       label:"S9 中塊(3-4天)獎勵", def:1500, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S9:同種班連續 3-4 天每塊獎勵(建模時取負);讓 solver 主動堆中塊" },
                       { key:"LONG_BLOCK_PENALTY",     label:"S10 長塊(≥5天)罰",    def:800,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S10:同種班連續 ≥5 天每塊罰(疲勞管理)" },
                       { key:"SEGMENT_PENALTY",        label:"S11 班種段數集中",   def:5000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S11 軟罰:每人每種班 D/E/N 段數超過 1 每多 1 段罰(OFF/LA 穿透);讓每種班集中在月內一段。與 H20 段數硬上限並存" },
                       { key:"NO_LONG_OFF_PENALTY",    label:"S12 無長連休罰",     def:1000, min:0, max:20000, cat:"S8-S11 塊狀",     tip:"S12:全職應休 >8 天者,整期一次連續 N 天 OFF 也沒排出就扣分(N = 自動休連續上限)。設 0 = 關閉此規則;過高會讓 solver 變慢" },
-                      { key:"TWO_OFF_EXTRA_REWARD",   label:"H17 連2休獎勵",    def:500,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"H17 額外:每多一次連續 2 天 OFF pair 獎勵(OFF-OFF-OFF 算 2 對,鼓勵 OFF 塊狀化)" },
+                      { key:"TWO_OFF_EXTRA_REWARD",   label:"H17 連2休獎勵",    def:350,  min:0, max:20000, cat:"S8-S11 塊狀",     tip:"H17 額外:每多一次連續 2 天 OFF pair 獎勵(OFF-OFF-OFF 算 2 對,鼓勵 OFF 塊狀化)" },
                       { key:"SEG_HARD_CAP_2",         label:"H20 段數上限(輪班2種)", def:5,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班2種(DE/DN/EN)每人整週期「所有班種段數加總」上限;0=關閉。default 5(嚴),過緊會 INFEASIBLE 可調 6-8。半職、固定班不套用" },
                       { key:"SEG_HARD_CAP_3",         label:"H20 段數上限(輪班DEN)", def:6,   min:0, max:20,     cat:"S8-S11 塊狀", tip:"H20 硬規則:輪班DEN 每人整週期「所有班種段數加總」上限;0=關閉。default 6,過緊會 INFEASIBLE 可調 7-10。半職、固定班不套用" },
                       { key:"MENTOR_FOLLOW_PENALTY",  label:"S6 新人跟隨導師",   def:5000, min:0, max:20000, cat:"S6 新人",     tip:"S6:新人每天與導師不同班每格罰(要 ≥ EXCESS_SWITCH_PENALTY 才會真的跟)" },
@@ -4302,8 +4302,8 @@ export default function AdminPage() {
                       { key:"FAIR_DIST_MULT",         label:"fair 比例倍率",  def:2,    min:1, max:5,     step:0.1, cat:"版本倍率", tip:"公平優先版的比例懲罰乘倍率" },
                       { key:"MAIN_SOLVE_SECONDS",     label:"求解時限(秒)",   def:180,  min:30,max:600,   cat:"求解器",   tip:"CP-SAT 每個 profile 最多跑幾秒才停(90/180 各有優缺)。可被 profile 專屬設定覆蓋" },
                       { key:"MAIN_SOLVE_SECONDS_BALANCED", label:"balanced 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"平衡版專屬。留 0 用通用值。因 balanced 較常走 seed fallback,建議 100-120 避 Railway 300s 上限" },
-                      { key:"MAIN_SOLVE_SECONDS_SMOOTH", label:"smooth 求解秒數", def:0, min:0, max:600, cat:"求解器", tip:"順班優先版專屬。留 0 用通用值" },
-                      { key:"MAIN_SOLVE_SECONDS_FAIR", label:"fair 求解秒數", def:0, min:0, max:600, cat:"求解器", tip:"公平優先版專屬。留 0 用通用值" },
+                      { key:"MAIN_SOLVE_SECONDS_SMOOTH", label:"smooth 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"順班優先版專屬。留 0 用通用值" },
+                      { key:"MAIN_SOLVE_SECONDS_FAIR", label:"fair 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"公平優先版專屬。留 0 用通用值" },
                       { key:"MAIN_SOLVE_WORKERS",     label:"求解 CPU 數",    def:4,    min:1, max:16,    cat:"求解器",   tip:"CP-SAT 平行執行緒數(Hobby 給的 vCPU 越多可越大)" },
                       { key:"LOCAL_RESOLVE_ENABLED",  label:"局部re-solve開關",def:1,   min:0, max:1,     cat:"求解器",   tip:"主 solve 後 gap > 閾值時,挑分數最高的護理師固定其他人再 solve,突破 local minima;0=關閉,1=啟用" },
                       { key:"LOCAL_RESOLVE_SECONDS",  label:"局部re-solve時限",def:60,  min:10,max:600,   cat:"求解器",   tip:"局部 re-solve 最多跑幾秒" },
@@ -4925,16 +4925,21 @@ export default function AdminPage() {
             { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 2500)}) 每天罰。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
             { no:"H15", title:"行政類上班：視同 D、不計人力", desc:H14_DESC },
             { no:"H16", title:"新人不計臨床人力", desc:"新人=在學習的正式員工：照所有規則排、但 H1/H7/H8 排除。跟隨導師見 S6" },
-            { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/員/喪等 LEAVE_ADJUST 天不算入配對。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 500)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
+            { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/員/喪等 LEAVE_ADJUST 天不算入配對。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 350)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
             { no:"H18", title:`每人孤立日硬上限(全職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE"] ?? 2); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()}、半職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE_HT"] ?? 1); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()})`, desc:`每人整週期內「OFF-上班-OFF」孤立上班日硬上限。-1=不限制;0=完全禁止;N>0=上限 N。與 S2 軟罰疊加,硬性擋掉過多` },
             { no:"H19", title:"應休優先(公平休假)", desc:"若有任何人未達應休天數(slack>0),則所有人不可超過應休天數(over=0)。先確保每人拿到應休,再考慮多餘 OFF 分配。全職半職皆套用;V/員/喪等 LEAVE_ADJUST 不算入。可在「排班規則 → 休假規則」勾選開關(預設開啟)" },
             { no:"H20", title:`班種段數硬上限(輪班2種 ≤${Number(penaltyForm["SEG_HARD_CAP_2"] ?? 5)}、輪班DEN ≤${Number(penaltyForm["SEG_HARD_CAP_3"] ?? 6)})`, desc:`S11 硬規則:每人整週期「所有班種段數加總」上限。段=同種班連續(OFF/半/V/員/喪 穿透),不同班切換算新段。半職、固定班不套用;可在「進階調參 → 硬規則參數」調整或設 0 關閉。過緊會 INFEASIBLE` },
             { no:"H21", title:`沒休就換硬上限(每人 ${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_HARD_CAP"] ?? 1); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})`, desc:`每人全週期「沒休就換」(E→N、N→E、D→E、D→N 等上班直接切換,中間無 OFF)次數硬上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1(配合 S1 沒休就換罰值 1000,可徹底消除 E E N N 連環爛 pattern);離職者也適用;設 0 時人力緊可能 INFEASIBLE` },
+            { no:"H23", title:"班別限制", desc:"「手動填寫 → 班別限制」指定某人某段日期上班「只能」是哪些班(例:帶新人期間只能 D)。系統照常決定哪天上班,但只能排允許的班;已預填的格以預班為準" },
+            { no:"H24", title:"王不見王", desc:"「手動填寫 → 王不見王」設定的兩人整個週期不能同一天上同一班;不同班可以" },
+            { no:"H25", title:"日期互斥", desc:"「手動填寫 → 日期互斥」兩組日期 A/B 的 OFF 總和 ≤ 兩組天數相加的一半(例:12/24+25 vs 12/31+1/1 總 OFF ≤ 2),可設全體或指定護理師" },
+            { no:"H26", title:"某天不要某班", desc:"管理員在格子選「不要D/E/N/OFF」:該空白格一定不排那些班(不要 OFF = 當天要上班,也不排特休 V);已預填的格以預班為準。算進預班天數上限;排不出來時診斷會點名「某人 M/D 不要X」" },
+            { no:"H27", title:"多餘 OFF 絕對不能多給", desc:"「排班週期 → 🚫 多餘 OFF 絕對不能多給」名單的人,休假只到應休天數,不會被多給 OFF 或特休 V。預填 OFF 已超過應休時健檢報紅色。換週期自動清空" },
             { no:"H22", title:`不足 8 天休時盡量一例一休${rulesForm.concentrate_shortfall ? "（啟用）" : "（未啟用）"}`, desc:rulesForm.concentrate_shortfall ? "全職硬規則:當某人實際 OFF ≤ 7 天(人力不足導致應休縮減)時,強制每週 OFF ≤ 2 天。效果:把短缺集中到少數幾週(如 [2,2,2,1]),而不是分散成 [1,3,2,1]。預班 OFF 計入;若預班已塞 3 OFF 在同週且總量不足,會 INFEASIBLE。半職、離職者、行政人員不套用。可在「排班規則 → 休假規則」勾選開關" : "設為關閉。啟用時 actual_off ≤ 7 的人強制每週 ≤ 2 OFF,避免短缺週出現 3 天連休。可在「排班規則 → 休假規則」勾選啟用" },
           ];
           const QUOTA: Row[] = [
             { no:"R1", title:"應休天數公式", desc:"全職 = 8 + 國定假日（最多 13）；半職 = 28 − ⌊(160 − 國定×8)÷2÷8⌋（可上天數捨去）" },
-            { no:"R2", title:"應休下限為軟約束", desc:`人力不足時最多縮減 2 天;縮減每天罰:半職 +${Number(penaltyForm["SLACK_PENALTY_HALF"] ?? 1000)}、全職 +${Number(penaltyForm["SLACK_PENALTY_FULL"] ?? 200)}(強逼填滿半職);超休每天罰:半職 +${Number(penaltyForm["OVER_OFF_PENALTY_HALF"] ?? 500)}、全職 +${Number(penaltyForm["OVER_OFF_PENALTY_FULL"] ?? 1500)}(多餘 OFF 優先給半職);縮減不公另扣 ${Number(penaltyForm["SKILL_SPREAD_PENALTY"] ?? 400)}` },
+            { no:"R2", title:"應休下限為軟約束", desc:`人力不足時最多縮減 2 天;縮減每天罰:半職 +${Number(penaltyForm["SLACK_PENALTY_HALF"] ?? 1000)}、全職 +${Number(penaltyForm["SLACK_PENALTY_FULL"] ?? 200)}(強逼填滿半職);超休每天罰:半職 +${Number(penaltyForm["OVER_OFF_PENALTY_HALF"] ?? 300)}、全職 +${Number(penaltyForm["OVER_OFF_PENALTY_FULL"] ?? 1500)}(多餘 OFF 優先給半職);縮減不公另扣 ${Number(penaltyForm["SKILL_SPREAD_PENALTY"] ?? 400)}` },
           ];
           const LEAVE: Row[] = [
             { no:"L1", title:"第一天鎖定", desc:"週期第一天已有記錄時不被覆蓋" },
@@ -4947,10 +4952,10 @@ export default function AdminPage() {
           const P = (key: string, def: number) => Number(penaltyForm[key] ?? def);
           const _excess = P("EXCESS_SWITCH_PENALTY", 1500);
           const _direct = P("DIRECT_SWITCH_PENALTY", 500);
-          const _rev = P("REVERSE_SWITCH_PENALTY", 500);
+          const _rev = P("REVERSE_SWITCH_PENALTY", 450);
           const _iso = P("ISOLATED_WORK_PENALTY", 750);
           const _isoHt = P("HT_ISOLATED_MULT", 2.5);
-          const _fix = P("FIX_PENALTY", 500);
+          const _fix = P("FIX_PENALTY", 1200);
           const _dist = P("DIST_PENALTY", 900);
           const _skSpread = P("SKILL_SPREAD_PENALTY", 400);
           const _mentor = P("MENTOR_FOLLOW_PENALTY", 5000);
@@ -4961,16 +4966,17 @@ export default function AdminPage() {
           const _noLongOff = P("NO_LONG_OFF_PENALTY", 1000);
           const _longOffN = Number(rulesForm.weekly_max_off_auto ?? 3);
           const SOFT: (Row & { penalty?: string })[] = [
-            { no:"S1", title:"順班", desc:`只罰「多餘換班」(+${_excess})+「沒休就換」(+${_direct})+「反向班換班」(+${_rev},E→D、N→E、N→D 即使合法隔OFF 也罰);輪班必要換班不罰。順班優先版(smooth)全部乘 SWITCH_MULT(預設 1.5),搭配 S8/S9/S10/S11 同步加乘` },
-            { no:"S2", title:"避免孤立上班日", desc:`OFF-上班-OFF(只出來上一天班);半職 ×${_isoHt} 加重。全職硬上限 ≤1/人(見 H17);仍保留軟罰疊加`, penalty:`+${_iso}` },
+            { no:"S1", title:"順班", desc:`只罰「多餘換班」(+${_excess})+「沒休就換」(+${_direct})+「反向班換班」(+${_rev},E→D、N→E、N→D 即使合法隔OFF 也罰);輪班必要換班不罰。順班優先版(smooth)全部乘 SWITCH_MULT(預設 2),搭配 S8/S9/S10/S11 同步加乘` },
+            { no:"S2", title:"避免孤立上班日", desc:`OFF-上班-OFF(只出來上一天班);半職 ×${_isoHt} 加重。每人另有硬上限(見 H18);仍保留軟罰疊加`, penalty:`+${_iso}` },
             { no:"S3", title:"固定班偏離", desc:"偏離固定班種每格;並硬性最多 2 格(H10)", penalty:`+${_fix} / 格` },
-            { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(±(ra+rb-1)甜蜜區,硬上限 ±2 見 H13);對每對班種各罰", penalty:`+${_dist} / 單位` },
+            { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(±(ra+rb-1)甜蜜區,硬上限見 H13);對每對班種各罰", penalty:`+${_dist} / 單位` },
             { no:"S5", title:"應休縮減差距", desc:"各護理師縮減幅度差距(配合 R2)", penalty:`+${_skSpread}` },
             { no:"S6", title:"新人跟隨導師", desc:"新人每天與導師不同班每格扣分;懲罰值高於 S1/S4,確保跟得住。遇新人自己請假可彈性偏離", penalty:`+${_mentor} / 天` },
             { no:"S8", title:"短塊懲罰(塊狀化,階梯)", desc:"同種上班班(D/E/N 各自)連續 1-2 天算「短塊」,階梯罰:1 天塊罰 × 2、2 天塊罰 × 1(越短越痛,solver 優先消滅 1 天塊)。全職套用;OFF/半/V/員/喪等會斷開塊", penalty:`1天+${_shortBlk*2} / 2天+${_shortBlk}` },
             { no:"S9", title:"中塊獎勵(甜蜜區)", desc:"同種班連續 3-4 天算「中塊」,每個獎勵(負罰)。solver 會主動堆中塊而非只是「避免短塊」的副作用", penalty:`-${_midRew} / 塊` },
             { no:"S10", title:"長塊懲罰(疲勞管理)", desc:"同種班連續 ≥5 天算「長塊」。避免連上太久疲勞(H9 連上限預設 5 天已硬擋更長)", penalty:`+${_longBlk} / 塊` },
             { no:"S11", title:"班種段數集中", desc:"每人每種班 D/E/N 各自的「段數」超過 1 段就罰。段的定義:只看真正上班的工作日順序(OFF/半/V/員/喪 全部穿透),換到不同班種才算新段。例:D D OFF D D = 1 段 D;D E D = 2 段 D + 1 段 E。目的:讓每種班在月內集中在一段(手排精神:先排完 D 再排 E 再排 N)", penalty:`+${_seg} / 多餘段` },
+            { no:"S13", title:`預約 OFF 前一天盡量不排 N${rulesForm.preoff_no_n ?? true ? "" : "(未啟用)"}`, desc:"大夜會上到隔天早上,吃掉預約 OFF 那天的 8 小時。只套用:連續預約休假的第一天、前一天是空白格、能排 D 或 E 的人(純 N 不套用);自己預填 N + OFF 不受影響。避不開時生成結果會列出。可在「排班規則 → 休假與連班」開關", penalty:`+${P("PREOFF_N_PENALTY", 20000)} / 格` },
             { no:"S12", title:`長連休獎勵(全職應休 >8 天)`, desc:`全職護理師若本期應休 > 8 天,盡量安排一次連續 ${_longOffN} 天 OFF(N = 自動休連續上限,目前 ${_longOffN})。整個週期內有任一段連續 N 天 OFF 即滿足;若一次都沒有,整人扣 ${_noLongOff}。V/員/喪等 LEAVE_ADJUST 天會跳過不列入候選窗。半職、離職者、固定班 不套用。N ≤ 2 時由 H17「連 2 OFF」硬規則涵蓋,本規則不啟用`, penalty:`+${_noLongOff} / 人(整期沒 ${_longOffN} 連休才罰)` },
           ];
           // 前端硬擋：不進 CP-SAT，在護理師預班階段就擋住

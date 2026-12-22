@@ -6186,7 +6186,7 @@ export default function AdminPage() {
                         disabled={!dCycleIsSet || healthLoading}
                         onClick={runHealthCheck}
                         title="掃描預班/已確認班別與排班規則,找出一定排不出來的問題(反向班、連續上班、班次比例、每日人數/leader、應休、孤立日…)">
-                        {healthLoading ? "⏳ 健檢中…" : "🔍 健檢"}
+                        {healthLoading ? "⏳ 健檢中…(有衝突時約 1 分鐘)" : "🔍 健檢"}
                       </button>
                     </div>
                   )}
@@ -7771,7 +7771,7 @@ export default function AdminPage() {
                     🔴 嚴重問題({healthResult.critical.length} 筆)
                   </div>
                   <ul style={{ margin:0, paddingLeft:20, fontSize:12, color:"#7f1d1d", lineHeight:1.9 }}>
-                    {healthResult.critical.map((msg, i) => <li key={i}>{msg}</li>)}
+                    {healthResult.critical.map((msg, i) => <li key={i} style={{ whiteSpace:"pre-wrap" }}>{msg}</li>)}
                   </ul>
                 </div>
               )}
@@ -7782,7 +7782,7 @@ export default function AdminPage() {
                     🟡 警告({healthResult.warning.length} 筆)
                   </div>
                   <ul style={{ margin:0, paddingLeft:20, fontSize:12, color:"#92400e", lineHeight:1.9 }}>
-                    {healthResult.warning.map((msg, i) => <li key={i}>{msg}</li>)}
+                    {healthResult.warning.map((msg, i) => <li key={i} style={{ whiteSpace:"pre-wrap" }}>{msg}</li>)}
                   </ul>
                 </div>
               )}

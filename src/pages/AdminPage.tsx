@@ -4200,7 +4200,7 @@ export default function AdminPage() {
                             onChange={e => setRulesForm(p=>({...p,preoff_no_n:e.target.checked}))} />
                           <div>
                             <span style={{ fontSize:13 }}>預約 OFF 前一天盡量不排 N</span><br />
-                            <span style={{ fontSize:12, color:"#6b7280" }}>大夜會上到隔天早上,吃掉預約 OFF 那天的 8 小時。勾選後系統盡量讓預約 OFF 的前一天不排 N(扣分規則,預設每次 3000 分,可在進階調參改)。只套用:連續預約休假的第一天、前一天是空白格、能排 D 或 E 的人(純 N 不套用);自己預填 N + OFF 不受影響。真的避不開時會在結果列出</span>
+                            <span style={{ fontSize:12, color:"#6b7280" }}>大夜會上到隔天早上,吃掉預約 OFF 那天的 8 小時。勾選後系統盡量讓預約 OFF 的前一天不排 N(扣分規則,預設每次 20000 分,可在進階調參改)。只套用:連續預約休假的第一天、前一天是空白格、能排 D 或 E 的人(純 N 不套用);自己預填 N + OFF 不受影響。真的避不開時會在結果列出</span>
                           </div>
                         </label>
                         <label className="fcheck">
@@ -4281,7 +4281,7 @@ export default function AdminPage() {
                       { key:"SLACK_PENALTY_HALF",     label:"R2 半職縮減應休罰", def:1000, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職使用 off_slack(未達應休)每天罰(拉高 → 強逼給半職滿 OFF,配 OVER_OFF_HALF 低)" },
                       { key:"SLACK_PENALTY_FULL",     label:"R2 全職縮減應休罰", def:200,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職使用 off_slack(未達應休)每天罰(低於半職是刻意的:如果非要縮就縮全職)" },
                       { key:"SKILL_SPREAD_PENALTY",   label:"S5 應休縮減差距",   def:400,  min:0, max:20000, cat:"S5 休假公平", tip:"S5:各護理師縮減幅度差距罰(讓縮減平均分攤);配合 R2 應休配額" },
-                      { key:"PREOFF_N_PENALTY",       label:"預約 OFF 前一天排 N", def:3000, min:0, max:20000, cat:"S5 休假公平", tip:"預約 OFF 前一天排大夜每次罰(需在休假規則勾選開啟)。調高=更不肯排;調低=較願意為了其他規則讓步" },
+                      { key:"PREOFF_N_PENALTY",       label:"預約 OFF 前一天排 N", def:20000, min:0, max:20000, cat:"S5 休假公平", tip:"預約 OFF 前一天排大夜每次罰(需在休假規則勾選開啟)。調高=更不肯排;調低=較願意為了其他規則讓步" },
                       { key:"ISOLATED_WORK_PENALTY",  label:"S2 孤立上班日",     def:750,  min:0, max:20000, cat:"S2 孤立日",   tip:"S2:OFF-上班-OFF 只出來上一天罰;與 H18 每人硬上限並存" },
                       { key:"HT_ISOLATED_MULT",       label:"S2 半職孤立日倍率", def:2.5,  min:1, max:10,    step:0.1, cat:"S2 孤立日", tip:"S2:半職的孤立上班日 penalty × 倍率(半職工作天少易被排孤立日)" },
                       { key:"ISOLATED_MAX_TOTAL",     label:"全體孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"S2 孤立日", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },

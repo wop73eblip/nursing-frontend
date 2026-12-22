@@ -312,6 +312,7 @@ const SCHEDULING_LABELS: Record<string, string> = {
   weekly_max_off_total: "連續 OFF 總上限",
   one_in_seven: "一例一休(每週≥2天)",
   concentrate_shortfall: "不足8天休盡量一例一休(H22)",
+  preoff_no_n: "預約 OFF 前一天盡量不排 N",
   allow_fixed_deviation: "允許固定班偏離",
   off_priority: "應休優先(公平休假)",
 };
@@ -328,6 +329,7 @@ const PENALTY_LABELS: Record<string, string> = {
   SEG_HARD_CAP_2: "段數上限 輪班2種(H20)",
   SEG_HARD_CAP_3: "段數上限 輪班DEN(H20)",
   SKILL_SPREAD_PENALTY: "應休縮減差距(S5)",
+  PREOFF_N_PENALTY: "預約 OFF 前一天排 N",
   ISOLATED_WORK_PENALTY: "孤立上班日(S2)",
   HT_ISOLATED_MULT: "半職孤立日倍率(S2)",
   ISOLATED_MAX_TOTAL: "全體孤立日總數硬上限",
@@ -643,6 +645,7 @@ export default function AdminPage() {
     weekly_max_off_auto: 3,        // 規則6：自動休每週上限
     weekly_max_off_total: 3,       // 規則7：含指定休每週上限
     one_in_seven: true,            // 規則8：一例一休（每週≥2天休）
+    preoff_no_n: true,             // 預約 OFF 前一天盡量不排 N(軟規則)
     concentrate_shortfall: true,   // H22：不足 8 天休時盡量一例一休(actual_off<8 時強制每週 OFF≤2)
     allow_fixed_deviation: false,  // 固定班可偏離最多2格；未勾（預設）＝完全不可偏離
     off_priority: true,            // H18 應休優先：先滿足每人應休天數，才可有人超休
@@ -4193,6 +4196,14 @@ export default function AdminPage() {
                           </div>
                         </label>
                         <label className="fcheck">
+                          <input type="checkbox" checked={rulesForm.preoff_no_n ?? true}
+                            onChange={e => setRulesForm(p=>({...p,preoff_no_n:e.target.checked}))} />
+                          <div>
+                            <span style={{ fontSize:13 }}>預約 OFF 前一天盡量不排 N</span><br />
+                            <span style={{ fontSize:12, color:"#6b7280" }}>大夜會上到隔天早上,吃掉預約 OFF 那天的 8 小時。勾選後系統盡量讓預約 OFF 的前一天不排 N(扣分規則,預設每次 3000 分,可在進階調參改)。只套用:連續預約休假的第一天、前一天是空白格、能排 D 或 E 的人(純 N 不套用);自己預填 N + OFF 不受影響。真的避不開時會在結果列出</span>
+                          </div>
+                        </label>
+                        <label className="fcheck">
                           <input type="checkbox" checked={rulesForm.concentrate_shortfall ?? true}
                             onChange={e => setRulesForm(p=>({...p,concentrate_shortfall:e.target.checked}))} />
                           <div>
@@ -4270,6 +4281,7 @@ export default function AdminPage() {
                       { key:"SLACK_PENALTY_HALF",     label:"R2 半職縮減應休罰", def:1000, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職使用 off_slack(未達應休)每天罰(拉高 → 強逼給半職滿 OFF,配 OVER_OFF_HALF 低)" },
                       { key:"SLACK_PENALTY_FULL",     label:"R2 全職縮減應休罰", def:200,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職使用 off_slack(未達應休)每天罰(低於半職是刻意的:如果非要縮就縮全職)" },
                       { key:"SKILL_SPREAD_PENALTY",   label:"S5 應休縮減差距",   def:400,  min:0, max:20000, cat:"S5 休假公平", tip:"S5:各護理師縮減幅度差距罰(讓縮減平均分攤);配合 R2 應休配額" },
+                      { key:"PREOFF_N_PENALTY",       label:"預約 OFF 前一天排 N", def:3000, min:0, max:20000, cat:"S5 休假公平", tip:"預約 OFF 前一天排大夜每次罰(需在休假規則勾選開啟)。調高=更不肯排;調低=較願意為了其他規則讓步" },
                       { key:"ISOLATED_WORK_PENALTY",  label:"S2 孤立上班日",     def:750,  min:0, max:20000, cat:"S2 孤立日",   tip:"S2:OFF-上班-OFF 只出來上一天罰;與 H18 每人硬上限並存" },
                       { key:"HT_ISOLATED_MULT",       label:"S2 半職孤立日倍率", def:2.5,  min:1, max:10,    step:0.1, cat:"S2 孤立日", tip:"S2:半職的孤立上班日 penalty × 倍率(半職工作天少易被排孤立日)" },
                       { key:"ISOLATED_MAX_TOTAL",     label:"全體孤立日總數硬上限",def:-1,  min:-1, max:100,  cat:"S2 孤立日", tip:"全體護理師 OFF-上班-OFF 總數硬上限(與 H18 每人上限並存)。-1=不限制(預設,讓 H18 每人上限把關);0=完全禁止(任何人都不能有);N>0 就是 ≤ N 天" },

@@ -4259,10 +4259,10 @@ export default function AdminPage() {
                       { key:"DIRECT_SWITCH_PENALTY",  label:"S1 沒休就換",       def:5000, min:0, max:20000, cat:"S1 順班",     tip:"S1:沒先排 OFF 就直接切換每次罰(必要/多餘都加)。預設 1000(拉高避免 E E N N 連環爛 pattern)" },
                       { key:"DIRECT_SWITCH_HARD_CAP", label:"H21 沒休就換硬上限",def:1,    min:-1, max:5,    cat:"S1 順班",     tip:"H21 硬規則:每人全週期「沒休就換」次數上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1。離職者也適用。設 0 時人力緊可能 INFEASIBLE" },
                       { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:450,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
-                      { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:1000,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰。單位:比例 1:1 每偏 1 天 = 2 單位、1:2 = 3 單位(兩個比例數字相加)" },
+                      { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:1000,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰。單位以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同)" },
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"S4 比例/公平", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
                       { key:"RATIO_CAP_DAYS_DUAL",    label:"H14 雙週期累計目標(軟,天)", def:3,   min:0, max:10,     cat:"S4 比例/公平", tip:"H14:雙週期(上月+本月 committed)加總比例「軟」約束;0=關閉;default 3=兩月加起來比例偏差目標 ≤ 3 天。超出以 H14_SOFT_PENALTY 罰(不 INFEASIBLE):跨 attr(上月出現本月 attr 不允許的班種)會自動 fallback 不套 H14。與 H13 單期硬上限並存" },
-                      { key:"H14_SOFT_PENALTY",       label:"H14 雙週超額每單位罰",   def:3000,  min:0, max:20000, cat:"S4 比例/公平", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 3000(高於 DIST_PENALTY 1000,solver 會優先滿足 H14)。單位同 S4:比例 1:1 每超 1 天 = 2 單位、1:2 = 3 單位;設 0=完全不罰(等同關閉 H14)" },
+                      { key:"H14_SOFT_PENALTY",       label:"H14 雙週超額每單位罰",   def:3000,  min:0, max:20000, cat:"S4 比例/公平", tip:"H14 雙期目標超出時,每 1 單位差距的罰值。default 3000(高於 DIST_PENALTY 1000,solver 會優先滿足 H14)。單位同 S4,以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同);設 0=完全不罰(等同關閉 H14)" },
                       { key:"SLACK_MAX_PER_NURSE",    label:"R2 每人少休上限(天)", def:0,     min:0, max:14,    cat:"S5 休假公平", tip:"R2:每位護理師可縮減應休天數的上限。default 0(不可縮減,強制休滿;人力不足時會 INFEASIBLE);拉高至 2-7 允許少休以降低失敗率。與「應休縮減差距硬性(L4)」搭配時,拉高此值可降低 INFEASIBLE 風險" },
                       { key:"OVER_OFF_PENALTY_HALF",  label:"R2 半職超休罰",     def:300,  min:0, max:20000, cat:"S5 休假公平",   tip:"R2:半職 OFF 天數超過應休 quota 每天罰(通常低於全職,鼓勵 solver 給半職多 OFF)" },
                       { key:"OVER_OFF_PENALTY_FULL",  label:"R2 全職超休罰",     def:1500, min:0, max:20000, cat:"S5 休假公平",   tip:"R2:全職 OFF 天數超過應休 quota 每天罰(比半職重 → 多餘 OFF 優先給半職填滿)" },
@@ -4910,7 +4910,7 @@ export default function AdminPage() {
             { no:"H11", title:"放假/調整類最高優先鎖定", desc:H11_DESC },
             { no:"H12", title:"半職視同應休", desc:"計入應休天數" },
             { no:"H13", title:`單週期比例硬上限 ±${Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)} 天`, desc:`本週期內各班種天數偏離理想比例最多 ±${Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)} 天（例 10:10 極限 ${10-Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)}:${10+Number(penaltyForm["RATIO_CAP_DAYS"] ?? 5)}）。全職半職皆同` },
-            { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 3000)}) 每單位罰(比例 1:1 每超 1 天 = 2 單位、1:2 = 3 單位)。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
+            { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 3000)}) 每單位罰(以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同))。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
             { no:"H15", title:"行政類上班：視同 D、不計人力", desc:H14_DESC },
             { no:"H16", title:"新人不計臨床人力", desc:"新人=在學習的正式員工：照所有規則排、但 H1/H7/H8 排除。跟隨導師見 S6" },
             { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/喪/員等放假類也算休假,可以湊成連 2 休(例:OFF V、V V 都算)。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 350)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
@@ -4957,7 +4957,7 @@ export default function AdminPage() {
             { no:"S1", title:"順班", desc:`只罰「多餘換班」(+${_excess})+「沒休就換」(+${_direct})+「反向班換班」(+${_rev},E→D、N→E、N→D 即使合法隔OFF 也罰);輪班必要換班不罰。順班優先版(smooth)全部乘 SWITCH_MULT(預設 2),搭配 S8/S9/S10/S11 同步加乘` },
             { no:"S2", title:"避免孤立上班日", desc:`放假類-上班-放假類(只出來上一天班;OFF、半、V、喪、員、病等都算放假類);半職 ×${_isoHt} 加重。每人另有硬上限(見 H18);仍保留軟罰疊加`, penalty:`+${_iso}` },
             { no:"S3", title:"固定班偏離", desc:"偏離固定班種每格;並硬性最多 2 格(H10)", penalty:`+${_fix} / 格` },
-            { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(±(ra+rb-1)甜蜜區,硬上限見 H13);對每對班種各罰", penalty:`+${_dist} / 單位` },
+            { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(約 1 天以內不罰,硬上限見 H13);對每對班種各罰。以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同)", penalty:`+${_dist} / 單位` },
             { no:"S5", title:"應休縮減差距", desc:"各護理師縮減幅度差距(配合 R2)", penalty:`+${_skSpread}` },
             { no:"S6", title:"新人跟隨導師", desc:"新人每天與導師不同班每格扣分;懲罰值高於 S1/S4,確保跟得住。遇新人自己請假可彈性偏離", penalty:`+${_mentor} / 天` },
             { no:"S8", title:"短塊懲罰(塊狀化,階梯)", desc:"同種上班班(D/E/N 各自)連續 1-2 天算「短塊」,階梯罰:1 天塊罰 × 2、2 天塊罰 × 1(越短越痛,solver 優先消滅 1 天塊)。全職套用;OFF/半/V/員/喪等會斷開塊", penalty:`1天+${_shortBlk*2} / 2天+${_shortBlk}` },
@@ -5753,7 +5753,7 @@ export default function AdminPage() {
                           if (Math.abs(prev_diff) > hard + maxCompensate) {
                             const shortage = Math.abs(prev_diff) - hard - maxCompensate;
                             issues.push({
-                              text: `pair ${p.label} 上月差 ${prev_diff > 0 ? "+" : ""}${prev_diff} 超目標 ±${hard}(本月最多補 ${maxCompensate},仍差 ${shortage} 單位 → 罰約 ${shortage * h14Pen})`,
+                              text: `pair ${p.label} 上月差 ${prev_diff > 0 ? "+" : ""}${prev_diff} 超目標 ±${hard}(本月最多補 ${maxCompensate},仍差 ${shortage} 單位 → 罰約 ${Math.round(shortage * h14Pen / Math.max(1, Math.min(p.ra, p.rb)))})`,
                               sev: "heavy",
                             });
                           } else if (Math.abs(prev_diff) > hard) {

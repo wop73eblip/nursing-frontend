@@ -4256,7 +4256,7 @@ export default function AdminPage() {
                     type PenMeta = { key: string; label: string; def: number; min: number; max: number; step?: number; cat: string; tip: string };
                     const PENALTY_META: PenMeta[] = [
                       { key:"EXCESS_SWITCH_PENALTY",  label:"S1 多餘換班",       def:1500, min:0, max:20000, cat:"S1 順班",     tip:"S1:輪班超過必要換班數的每次罰。拉高 → 班表更整齊、少換班,代價可能孤立日增加" },
-                      { key:"DIRECT_SWITCH_PENALTY",  label:"S1 沒休就換",       def:1000, min:0, max:20000, cat:"S1 順班",     tip:"S1:沒先排 OFF 就直接切換每次罰(必要/多餘都加)。預設 1000(拉高避免 E E N N 連環爛 pattern)" },
+                      { key:"DIRECT_SWITCH_PENALTY",  label:"S1 沒休就換",       def:5000, min:0, max:20000, cat:"S1 順班",     tip:"S1:沒先排 OFF 就直接切換每次罰(必要/多餘都加)。預設 1000(拉高避免 E E N N 連環爛 pattern)" },
                       { key:"DIRECT_SWITCH_HARD_CAP", label:"H21 沒休就換硬上限",def:1,    min:-1, max:5,    cat:"S1 順班",     tip:"H21 硬規則:每人全週期「沒休就換」次數上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1。離職者也適用。設 0 時人力緊可能 INFEASIBLE" },
                       { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:450,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
                       { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:1000,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰。單位:比例 1:1 每偏 1 天 = 2 單位、1:2 = 3 單位(兩個比例數字相加)" },
@@ -4917,7 +4917,7 @@ export default function AdminPage() {
             { no:"H18", title:`每人孤立日硬上限(全職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE"] ?? 2); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()}、半職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE_HT"] ?? 1); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()})`, desc:`每人整週期內「放假類-上班-放假類」孤立上班日(OFF、半、V、喪、員、病等都算放假類)硬上限。-1=不限制;0=完全禁止;N>0=上限 N。與 S2 軟罰疊加,硬性擋掉過多` },
             { no:"H19", title:"應休優先(公平休假)", desc:"若有任何人未達應休天數(slack>0),則所有人不可超過應休天數(over=0)。先確保每人拿到應休,再考慮多餘 OFF 分配。全職半職皆套用;V/員/喪等 LEAVE_ADJUST 不算入。可在「排班規則 → 休假規則」勾選開關(預設開啟)" },
             { no:"H20", title:`班種段數硬上限(輪班2種 ≤${Number(penaltyForm["SEG_HARD_CAP_2"] ?? 5)}、輪班DEN ≤${Number(penaltyForm["SEG_HARD_CAP_3"] ?? 6)})`, desc:`S11 硬規則:每人整週期「所有班種段數加總」上限。段=同種班連續(OFF/半/V/員/喪 穿透),不同班切換算新段。半職、固定班不套用;可在「進階調參 → 硬規則參數」調整或設 0 關閉。過緊會 INFEASIBLE` },
-            { no:"H21", title:`沒休就換硬上限(每人 ${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_HARD_CAP"] ?? 1); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})`, desc:`每人全週期「沒休就換」(E→N、N→E、D→E、D→N 等上班直接切換,中間無 OFF)次數硬上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1(配合 S1 沒休就換罰值 1000,可徹底消除 E E N N 連環爛 pattern);離職者也適用;設 0 時人力緊可能 INFEASIBLE` },
+            { no:"H21", title:`沒休就換硬上限(每人 ${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_HARD_CAP"] ?? 1); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})`, desc:`每人全週期「沒休就換」(E→N、N→E、D→E、D→N 等上班直接切換,中間無 OFF)次數硬上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1(配合 S1 沒休就換罰值 5000,可徹底消除 E E N N 連環爛 pattern);離職者也適用;設 0 時人力緊可能 INFEASIBLE` },
             { no:"H23", title:"班別限制", desc:"「手動填寫 → 班別限制」指定某人某段日期上班「只能」是哪些班(例:帶新人期間只能 D)。系統照常決定哪天上班,但只能排允許的班;已預填的格以預班為準" },
             { no:"H24", title:"王不見王", desc:"「手動填寫 → 王不見王」設定的兩人整個週期不能同一天上同一班;不同班可以" },
             { no:"H25", title:"日期互斥", desc:"「手動填寫 → 日期互斥」兩組日期 A/B 的 OFF 總和 ≤ 兩組天數相加的一半(例:12/24+25 vs 12/31+1/1 總 OFF ≤ 2),可設全體或指定護理師" },
@@ -4939,7 +4939,7 @@ export default function AdminPage() {
           // 動態讀取當下懲罰值(進階調參 penaltyForm > default);與 [main.py:pen()] 對應
           const P = (key: string, def: number) => Number(penaltyForm[key] ?? def);
           const _excess = P("EXCESS_SWITCH_PENALTY", 1500);
-          const _direct = P("DIRECT_SWITCH_PENALTY", 500);
+          const _direct = P("DIRECT_SWITCH_PENALTY", 5000);
           const _rev = P("REVERSE_SWITCH_PENALTY", 450);
           const _iso = P("ISOLATED_WORK_PENALTY", 750);
           const _isoHt = P("HT_ISOLATED_MULT", 2.5);

@@ -2039,7 +2039,7 @@ export default function AdminPage() {
     }
     const workCodes = new Set(["D","E","N"]);
     const restCodes = new Set(["OFF","半"]);
-    const includeLaConsec = rulesForm.include_la_in_consec ?? true;
+    const includeLaConsec = true;   // 固定:只有 OFF/半 能中斷連續出勤(勞基法)
     const restDefCodes = restShifts.map(s => s.code).filter(Boolean);
     const laCodes = offShifts.map(s => s.code).filter(Boolean);
     const consecBreakCodes = new Set<string>([
@@ -2067,7 +2067,7 @@ export default function AdminPage() {
         if (sch[d]) totalFilled++; else totalEmpty++;
       }
       // 連續上班(對齊後端 generate.py 診斷 5):空白格斷開;應休班別(OFF/半…)斷開;
-      // 「連續計算含 LA」勾選時 LA 算入連續,未勾時 LA 也斷開
+      // V/員/喪/病等放假類一律算入連續(只有 OFF/半 斷開)
       // 從歷史開始累計,但只在「當前日在週期內」時才報警(避免歷史內的過往狀況被標)
       let streak = 0;
       let streakStart: string | null = null;
@@ -4146,18 +4146,6 @@ export default function AdminPage() {
                             onChange={e => setRulesForm(p=>({...p,lock_first_day:e.target.checked}))} />
                           <span style={{ fontSize:13 }}>第一天鎖定（參考前期最後7天的班別延伸）</span>
                         </label>
-                        <label className="fcheck">
-                          <input type="checkbox" checked={rulesForm.include_la_in_consec}
-                            onChange={e => setRulesForm(p=>({...p,include_la_in_consec:e.target.checked}))} />
-                          <div>
-                            <span style={{ fontSize:13 }}>連續計算時把 LA(V/員/喪等)也算入</span><br />
-                            <span style={{ fontSize:12, color:"#6b7280" }}>
-                              啟用後:連續「D/E/N/行政 + V/員/喪/延休/補休/調移」≤ 設定值,只有真 OFF/半 才斷開。
-                              例:V V V V V V V 違規;OFF V V V V V OFF 可。
-                              <b style={{ color:"#dc2626" }}>⚠ 會讓 solver 變慢較明顯,預填 LA 多時可能 timeout。</b>
-                            </span>
-                          </div>
-                        </label>
                       </div>
                       <div className="frow" style={{ marginTop:14 }}>
                         <div>
@@ -4917,7 +4905,7 @@ export default function AdminPage() {
             { no:"H5",  title:"每週至少 1 天休", desc:"底線，恆常生效（OFF 或半）" },
             { no:"H7",  title:"每班每日至少 1 位 leader", desc:"行政班、新人的 leader 不算" },
             { no:"H8",  title:"D/E/N 每日至少 2 位 leader/second", desc:"受當班需求人數上限 min(2, 需求)；行政班、新人不算" },
-            { no:"H9",  title:"連續上班類+LA 天數不超過設定值", desc:"預設 5 天,跨週累計(含上週歷史)。計入:D/E/N/行政班(書/會/公) + LA(V/員/喪/延休/補休/調移);只有 OFF/半 才斷開連續。例:V V V V V OFF 可;V V V V V V 違規" },
+            { no:"H9",  title:`連續上班 ≤ ${rulesForm.max_consecutive_work ?? 5} 天(含放假類)`, desc:"在法規上只有「例假」跟「休息日」(就是一例一休)能中斷連續出勤，特休、國定假日、病假、事假、延休......等，都會算在連續出勤天數範圍。系統做法:只有 OFF/半 才斷開連續;D/E/N、行政班(書/會/公)、特休 V(含系統自動排的額外 V)、喪/員/病/延休/補休/調移 都計入,跨週累計(含上週歷史)。例:D D D D V V 違規;D D D V OFF 可。註:國定假日已併入 OFF 天數(全職 = 8 + 國定假日),班表上無法區分,這部分 OFF 仍會斷開連續。固定啟用、不可關閉" },
             { no:"H10", title:"輪班屬性限制 + 固定班偏離", desc:"輪班DE 只排 D/E 等；勾「允許固定班偏離」＝最多 2 格，未勾＝0 格。公平優先版一律 0 格" },
             { no:"H11", title:"放假/調整類最高優先鎖定", desc:H11_DESC },
             { no:"H12", title:"半職視同應休", desc:"計入應休天數" },
@@ -4925,8 +4913,8 @@ export default function AdminPage() {
             { no:"H14", title:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `雙週期加總比例目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天(軟)` : "雙週期加總比例目標（未啟用）", desc:Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3) > 0 ? `本月+上月加總比例偏差目標 ±${Number(penaltyForm["RATIO_CAP_DAYS_DUAL"] ?? 3)} 天:solver 盡量滿足,超出以 H14_SOFT_PENALTY (現值 ${Number(penaltyForm["H14_SOFT_PENALTY"] ?? 2500)}) 每天罰。跨 attr(上月出現本月 attr 不允許的班種)自動不套 H14,避免 INFEASIBLE。與 H13 並存(H13 仍是硬上限)` : "設為 0 = 關閉。設 >0 才啟用（進階調參 → 硬規則參數 → H14 雙週期加總比例目標）" },
             { no:"H15", title:"行政類上班：視同 D、不計人力", desc:H14_DESC },
             { no:"H16", title:"新人不計臨床人力", desc:"新人=在學習的正式員工：照所有規則排、但 H1/H7/H8 排除。跟隨導師見 S6" },
-            { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/員/喪等 LEAVE_ADJUST 天不算入配對。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 350)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
-            { no:"H18", title:`每人孤立日硬上限(全職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE"] ?? 2); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()}、半職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE_HT"] ?? 1); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()})`, desc:`每人整週期內「OFF-上班-OFF」孤立上班日硬上限。-1=不限制;0=完全禁止;N>0=上限 N。與 S2 軟罰疊加,硬性擋掉過多` },
+            { no:"H17", title:"每週期至少一次連續 2 天 OFF", desc:`全職硬規則:週期內至少存在一次「OFF-OFF」(可跨週,如週日→週一 OK;僅不跨週期);半職不套用。V/喪/員等放假類也算休假,可以湊成連 2 休(例:OFF V、V V 都算)。額外獎勵:每多一次連 2 OFF -${Number(penaltyForm["TWO_OFF_EXTRA_REWARD"] ?? 350)}(鼓勵 OFF 塊狀化,OFF-OFF-OFF 算 2 對)` },
+            { no:"H18", title:`每人孤立日硬上限(全職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE"] ?? 2); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()}、半職 ${(() => { const v = Number(penaltyForm["ISO_MAX_PER_NURSE_HT"] ?? 1); return v < 0 ? "不限" : v === 0 ? "禁止" : `≤${v}`; })()})`, desc:`每人整週期內「放假類-上班-放假類」孤立上班日(OFF、半、V、喪、員、病等都算放假類)硬上限。-1=不限制;0=完全禁止;N>0=上限 N。與 S2 軟罰疊加,硬性擋掉過多` },
             { no:"H19", title:"應休優先(公平休假)", desc:"若有任何人未達應休天數(slack>0),則所有人不可超過應休天數(over=0)。先確保每人拿到應休,再考慮多餘 OFF 分配。全職半職皆套用;V/員/喪等 LEAVE_ADJUST 不算入。可在「排班規則 → 休假規則」勾選開關(預設開啟)" },
             { no:"H20", title:`班種段數硬上限(輪班2種 ≤${Number(penaltyForm["SEG_HARD_CAP_2"] ?? 5)}、輪班DEN ≤${Number(penaltyForm["SEG_HARD_CAP_3"] ?? 6)})`, desc:`S11 硬規則:每人整週期「所有班種段數加總」上限。段=同種班連續(OFF/半/V/員/喪 穿透),不同班切換算新段。半職、固定班不套用;可在「進階調參 → 硬規則參數」調整或設 0 關閉。過緊會 INFEASIBLE` },
             { no:"H21", title:`沒休就換硬上限(每人 ${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_HARD_CAP"] ?? 1); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})`, desc:`每人全週期「沒休就換」(E→N、N→E、D→E、D→N 等上班直接切換,中間無 OFF)次數硬上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1(配合 S1 沒休就換罰值 1000,可徹底消除 E E N N 連環爛 pattern);離職者也適用;設 0 時人力緊可能 INFEASIBLE` },
@@ -4943,8 +4931,8 @@ export default function AdminPage() {
           ];
           const LEAVE: Row[] = [
             { no:"L1", title:"第一天鎖定", desc:"週期第一天已有記錄時不被覆蓋" },
-            { no:"L2", title:"自動休連續上限 N 天", desc:"系統排的休假不超過 N 天連休（指定休可切斷、放假/調整類也自動中斷；半職不受限）" },
-            { no:"L3", title:"連續 OFF 總上限", desc:"指定休+自動休合計連休不得超過設定值（放假/調整類自動中斷；半職不受限）" },
+            { no:"L2", title:"自動休連續上限 N 天", desc:"系統排的 OFF 不超過 N 天連休,只算 OFF(V 等放假類不算、會切斷);指定休可切斷;半職不受限" },
+            { no:"L3", title:"連續 OFF 總上限", desc:"指定休+自動休合計連續 OFF 不得超過設定值。只算 OFF/半,V(含系統額外 V)、喪、員等放假類不算、會切斷(例:OFF OFF V OFF OFF 算 2+2);半職不受限" },
             { no:"L4", title:`應休縮減差距硬性${Number(penaltyForm["SLACK_SPREAD_HARD_CAP"] ?? 0) > 0 ? "（啟用）" : "（未啟用）"}`, desc:Number(penaltyForm["SLACK_SPREAD_HARD_CAP"] ?? 0) > 0 ? "硬規則:所有人的應休縮減天數(slack)最多差 1 天。若無法達成會 INFEASIBLE。在「休假規則」勾選開關" : "設為關閉(預設)。啟用時強制大家平均分攤縮減,人力充足時能確保公平" },
             { no:"L5", title:`一例一休${rulesForm.one_in_seven ? "（啟用）" : "（未啟用）"}`, desc:rulesForm.one_in_seven ? "每週至少 2 天休(OFF 或半);湊不出會生成失敗。可在「休假規則」勾選取消(取消後仍套 H5 底線:每週至少 1 天休)" : "已取消 · 每週只需至少 1 天休(H5)。可在「休假規則」勾選啟用" },
           ];
@@ -4967,7 +4955,7 @@ export default function AdminPage() {
           const _longOffN = Number(rulesForm.weekly_max_off_auto ?? 3);
           const SOFT: (Row & { penalty?: string })[] = [
             { no:"S1", title:"順班", desc:`只罰「多餘換班」(+${_excess})+「沒休就換」(+${_direct})+「反向班換班」(+${_rev},E→D、N→E、N→D 即使合法隔OFF 也罰);輪班必要換班不罰。順班優先版(smooth)全部乘 SWITCH_MULT(預設 2),搭配 S8/S9/S10/S11 同步加乘` },
-            { no:"S2", title:"避免孤立上班日", desc:`OFF-上班-OFF(只出來上一天班);半職 ×${_isoHt} 加重。每人另有硬上限(見 H18);仍保留軟罰疊加`, penalty:`+${_iso}` },
+            { no:"S2", title:"避免孤立上班日", desc:`放假類-上班-放假類(只出來上一天班;OFF、半、V、喪、員、病等都算放假類);半職 ×${_isoHt} 加重。每人另有硬上限(見 H18);仍保留軟罰疊加`, penalty:`+${_iso}` },
             { no:"S3", title:"固定班偏離", desc:"偏離固定班種每格;並硬性最多 2 格(H10)", penalty:`+${_fix} / 格` },
             { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(±(ra+rb-1)甜蜜區,硬上限見 H13);對每對班種各罰", penalty:`+${_dist} / 單位` },
             { no:"S5", title:"應休縮減差距", desc:"各護理師縮減幅度差距(配合 R2)", penalty:`+${_skSpread}` },
@@ -4977,7 +4965,7 @@ export default function AdminPage() {
             { no:"S10", title:"長塊懲罰(疲勞管理)", desc:"同種班連續 ≥5 天算「長塊」。避免連上太久疲勞(H9 連上限預設 5 天已硬擋更長)", penalty:`+${_longBlk} / 塊` },
             { no:"S11", title:"班種段數集中", desc:"每人每種班 D/E/N 各自的「段數」超過 1 段就罰。段的定義:只看真正上班的工作日順序(OFF/半/V/員/喪 全部穿透),換到不同班種才算新段。例:D D OFF D D = 1 段 D;D E D = 2 段 D + 1 段 E。目的:讓每種班在月內集中在一段(手排精神:先排完 D 再排 E 再排 N)", penalty:`+${_seg} / 多餘段` },
             { no:"S13", title:`預約 OFF 前一天盡量不排 N${rulesForm.preoff_no_n ?? true ? "" : "(未啟用)"}`, desc:"大夜會上到隔天早上,吃掉預約 OFF 那天的 8 小時。只套用:連續預約休假的第一天、前一天是空白格、能排 D 或 E 的人(純 N 不套用);自己預填 N + OFF 不受影響。避不開時生成結果會列出。可在「排班規則 → 休假與連班」開關", penalty:`+${P("PREOFF_N_PENALTY", 20000)} / 格` },
-            { no:"S12", title:`長連休獎勵(全職應休 >8 天)`, desc:`全職護理師若本期應休 > 8 天,盡量安排一次連續 ${_longOffN} 天 OFF(N = 自動休連續上限,目前 ${_longOffN})。整個週期內有任一段連續 N 天 OFF 即滿足;若一次都沒有,整人扣 ${_noLongOff}。V/員/喪等 LEAVE_ADJUST 天會跳過不列入候選窗。半職、離職者、固定班 不套用。N ≤ 2 時由 H17「連 2 OFF」硬規則涵蓋,本規則不啟用`, penalty:`+${_noLongOff} / 人(整期沒 ${_longOffN} 連休才罰)` },
+            { no:"S12", title:`長連休獎勵(全職應休 >8 天)`, desc:`全職護理師若本期應休 > 8 天,盡量安排一次連續 ${_longOffN} 天 OFF(N = 自動休連續上限,目前 ${_longOffN})。整個週期內有任一段連續 N 天 OFF 即滿足;若一次都沒有,整人扣 ${_noLongOff}。只算 OFF:中間有 V(含系統額外 V)、喪、員等放假類的不算。半職、離職者、固定班 不套用。N ≤ 2 時由 H17「連 2 OFF」硬規則涵蓋,本規則不啟用`, penalty:`+${_noLongOff} / 人(整期沒 ${_longOffN} 連休才罰)` },
           ];
           // 前端硬擋：不進 CP-SAT，在護理師預班階段就擋住
           const FRONT: Row[] = [

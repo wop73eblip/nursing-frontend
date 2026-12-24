@@ -4947,8 +4947,9 @@ export default function AdminPage() {
           const _dist = P("DIST_PENALTY", 1000);
           const _skSpread = P("SKILL_SPREAD_PENALTY", 400);
           const _mentor = P("MENTOR_FOLLOW_PENALTY", 5000);
-          const _shortBlk = P("SHORT_BLOCK_PENALTY", 2000);
-          const _midRew = P("MID_BLOCK_REWARD", 500);
+          const _shortBlk = P("SHORT_BLOCK_PENALTY", 800);
+          const _ultraBlk = P("ULTRA_SHORT_BLOCK_PENALTY", 3000);
+          const _midRew = P("MID_BLOCK_REWARD", 1500);
           const _longBlk = P("LONG_BLOCK_PENALTY", 800);
           const _seg = P("SEGMENT_PENALTY", 5000);
           const _noLongOff = P("NO_LONG_OFF_PENALTY", 1000);
@@ -4960,7 +4961,7 @@ export default function AdminPage() {
             { no:"S4", title:"班次比例偏差", desc:"各護理師班次數偏離設定比例(約 1 天以內不罰,硬上限見 H13);對每對班種各罰。以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同)", penalty:`+${_dist} / 單位` },
             { no:"S5", title:"應休縮減差距", desc:"各護理師縮減幅度差距(配合 R2)", penalty:`+${_skSpread}` },
             { no:"S6", title:"新人跟隨導師", desc:"新人每天與導師不同班每格扣分;懲罰值高於 S1/S4,確保跟得住。遇新人自己請假可彈性偏離", penalty:`+${_mentor} / 天` },
-            { no:"S8", title:"短塊懲罰(塊狀化,階梯)", desc:"同種上班班(D/E/N 各自)連續 1-2 天算「短塊」,階梯罰:1 天塊罰 × 2、2 天塊罰 × 1(越短越痛,solver 優先消滅 1 天塊)。全職套用;OFF/半/V/員/喪等會斷開塊", penalty:`1天+${_shortBlk*2} / 2天+${_shortBlk}` },
+            { no:"S8", title:"短塊懲罰(塊狀化,階梯)", desc:"同種上班班(D/E/N 各自)連續 1-2 天算「短塊」,階梯罰:1 天塊罰較重、2 天塊罰較輕(越短越痛,solver 優先消滅 1 天塊)。全職套用;OFF/半/V/員/喪等會斷開塊", penalty:`1天+${_ultraBlk} / 2天+${_shortBlk}` },
             { no:"S9", title:"中塊獎勵(甜蜜區)", desc:"同種班連續 3-4 天算「中塊」,每個獎勵(負罰)。solver 會主動堆中塊而非只是「避免短塊」的副作用", penalty:`-${_midRew} / 塊` },
             { no:"S10", title:"長塊懲罰(疲勞管理)", desc:"同種班連續 ≥5 天算「長塊」。避免連上太久疲勞(H9 連上限預設 5 天已硬擋更長)", penalty:`+${_longBlk} / 塊` },
             { no:"S11", title:"班種段數集中", desc:"每人每種班 D/E/N 各自的「段數」超過 1 段就罰。段的定義:只看真正上班的工作日順序(OFF/半/V/員/喪 全部穿透),換到不同班種才算新段。例:D D OFF D D = 1 段 D;D E D = 2 段 D + 1 段 E。目的:讓每種班在月內集中在一段(手排精神:先排完 D 再排 E 再排 N)", penalty:`+${_seg} / 多餘段` },
@@ -6037,11 +6038,22 @@ export default function AdminPage() {
                   <div className="setting-section" style={{ background:"#f8fafc" }}>
                     <div className="setting-title">🎯 三個版本差異</div>
                     <div style={{ display:"flex", flexDirection:"column", gap:6, fontSize:12 }}>
-                      {[
-                        { chip:"分數最高版", bg:"#dbeafe", fg:"#1d4ed8", summary:"預設 · 綜合平衡", detail:(<>全部懲罰值用<b>原倍率</b>(換班 1500、比例 900、孤立 750、固定班 500…),總懲罰分數通常最低。<b>適合大多數情況</b>。</>) },
-                        { chip:"順班優先版", bg:"#dcfce7", fg:"#15803d", summary:"少換班 · 班表整齊", detail:(<><b>換班懲罰 ×2</b>(3000 / 1000),壓低多餘換班與沒休就換次數。代價:比例可能更偏、孤立日略多。</>) },
-                        { chip:"公平優先版", bg:"#f3e8ff", fg:"#6b21a8", summary:"比例貼近理想", detail:(<><b>比例/公平懲罰 ×2</b>(1800 / 800),各護理師 D/E/N 天數更貼近設定比例。<b>固定班強制 0 偏離</b>。代價:人力吃緊時 fair 這版可能無解(不影響其他兩版)。</>) },
-                      ].map((v, i) => (
+                      {(() => {
+                        // 動態讀取進階調參(penaltyForm > 後端預設),和 generate.py 的 pen() 對應
+                        const V = (k: string, d: number) => Number(penaltyForm[k] ?? d);
+                        const sm = V("SMOOTH_SWITCH_MULT", 2), fm = V("FAIR_DIST_MULT", 2);
+                        const ex = V("EXCESS_SWITCH_PENALTY", 1500), dr = V("DIRECT_SWITCH_PENALTY", 5000);
+                        const dist = V("DIST_PENALTY", 1000), sk = V("SKILL_SPREAD_PENALTY", 400);
+                        const fix = V("FIX_PENALTY", 1200), iso = V("ISOLATED_WORK_PENALTY", 750);
+                        const isoBan = V("ISO_MAX_PER_NURSE", 2) === 0;
+                        const drBan = V("DIRECT_SWITCH_HARD_CAP", 1) === 0;
+                        const n = (x: number) => Math.round(x).toLocaleString();
+                        return [
+                        { chip:"分數最高版", bg:"#dbeafe", fg:"#1d4ed8", summary:"預設 · 綜合平衡", detail:(<>全部懲罰值用<b>原倍率</b>(多餘換班 {n(ex)}、比例 {n(dist)}/單位、孤立日 {isoBan ? "已硬性禁止" : n(iso)}、固定班 {n(fix)}…),總懲罰分數通常最低。<b>適合大多數情況</b>。</>) },
+                        { chip:"順班優先版", bg:"#dcfce7", fg:"#15803d", summary:"少換班 · 班表整齊", detail:(<><b>換班懲罰 ×{sm}</b>(多餘換班 {n(ex*sm)}、沒休就換 {drBan ? "已硬性禁止" : n(dr*sm)},短塊與段數懲罰也一起乘倍率),壓低多餘換班次數。代價:比例可能更偏。</>) },
+                        { chip:"公平優先版", bg:"#f3e8ff", fg:"#6b21a8", summary:"比例貼近理想", detail:(<><b>比例/公平懲罰 ×{fm}</b>(比例 {n(dist*fm)}/單位、應休縮減差距 {n(sk*fm)}),各護理師 D/E/N 天數更貼近設定比例。<b>固定班強制 0 偏離</b>。代價:人力吃緊時 fair 這版可能無解(不影響其他兩版)。</>) },
+                        ];
+                      })().map((v, i) => (
                         <details key={i} style={{ background:"#fff", border:"1px solid #e5e7eb", borderRadius:8 }}>
                           <summary style={{ listStyle:"none", cursor:"pointer", padding:"8px 12px", display:"flex", alignItems:"center", gap:8 }}>
                             <span style={{ display:"inline-block", padding:"2px 10px", background:v.bg, color:v.fg, borderRadius:999, fontWeight:700, fontSize:12 }}>{v.chip}</span>

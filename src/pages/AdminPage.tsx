@@ -716,6 +716,8 @@ export default function AdminPage() {
   // 一鍵生成的取消機制：abortRef 中止當下正在跑的 axios,cancelRef flag 讓迴圈到下個 profile 前就 break
   const genAbortRef = useRef<AbortController | null>(null);
   const genCanceledRef = useRef(false);
+  // 號碼牌:目前在後端排隊/計算中的生成工作 id(取消時通知後端叫停)
+  const genJobRef = useRef<string | null>(null);
   const [genResult, setGenResult] = useState<string>("");
   const [genDemand, setGenDemand] = useState<{ daily_d:number; daily_e:number; daily_n:number; special_dates_count:number; total_work_demand:number } | null>(null);
   const [confirmGenerate, setConfirmGenerate] = useState(false);
@@ -5405,6 +5407,8 @@ export default function AdminPage() {
 
           function cancelGenerate() {
             genCanceledRef.current = true;
+            const _jid = genJobRef.current;
+            if (_jid) api.post(`/schedule/generate_job/${_jid}/cancel`).catch(() => {});
             try { genAbortRef.current?.abort(); } catch {}
           }
 
@@ -5442,11 +5446,32 @@ export default function AdminPage() {
                   ...(twoPhaseMode ? { two_phase: "1" } : {}),
                   ...(multiSeed ? { multi_seed: "1" } : {}),
                 });
-                const { data } = await api.post(
-                  `/schedule/generate?${params.toString()}`,
+                // 號碼牌模式:送出後立刻拿 job_id,後端背景慢慢算(不受單一請求約 300 秒上限),每 3 秒問一次
+                const { data: jobRes } = await api.post(
+                  `/schedule/generate_job?${params.toString()}`,
                   body,
                   { signal: controller.signal },
                 );
+                genJobRef.current = jobRes.job_id;
+                let data: any = null;
+                let pollFails = 0;
+                while (true) {
+                  await new Promise(r => setTimeout(r, 3000));
+                  if (genCanceledRef.current) throw { code: "ERR_CANCELED" };
+                  let st: any;
+                  try {
+                    st = (await api.get(`/schedule/generate_job/${jobRes.job_id}`, { signal: controller.signal })).data;
+                    pollFails = 0;
+                  } catch (pe: any) {
+                    if (pe?.code === "ERR_CANCELED" || pe?.name === "CanceledError" || pe?.response?.status === 404) throw pe;
+                    if (++pollFails >= 10) throw pe;   // 網路短暫中斷就再問,連續 10 次失敗才放棄
+                    continue;
+                  }
+                  if (st.status === "done") { data = st.result; break; }
+                  if (st.status === "canceled") throw { code: "ERR_CANCELED" };
+                  if (st.status === "error") throw { response: { data: { detail: st.detail } } };
+                }
+                genJobRef.current = null;
                 results[p.key] = {
                   schedules: data.schedules,
                   cycle_dates: data.cycle_dates,

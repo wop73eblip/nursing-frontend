@@ -320,6 +320,7 @@ const PENALTY_LABELS: Record<string, string> = {
   EXCESS_SWITCH_PENALTY: "多餘換班(S1)",
   DIRECT_SWITCH_PENALTY: "沒休就換(S1)",
   DIRECT_SWITCH_HARD_CAP: "沒休就換硬上限(H21)",
+  DIRECT_SWITCH_TOTAL_CAP: "沒休就換總數硬上限(H28)",
   REVERSE_SWITCH_PENALTY: "反向班換班(S1)",
   DIST_PENALTY: "班次比例偏差(S4)",
   RATIO_CAP_DAYS: "單週期比例硬上限(H13)",
@@ -4258,6 +4259,7 @@ export default function AdminPage() {
                       { key:"EXCESS_SWITCH_PENALTY",  label:"S1 多餘換班",       def:1500, min:0, max:20000, cat:"S1 順班",     tip:"S1:輪班超過必要換班數的每次罰。拉高 → 班表更整齊、少換班,代價可能孤立日增加" },
                       { key:"DIRECT_SWITCH_PENALTY",  label:"S1 沒休就換",       def:5000, min:0, max:20000, cat:"S1 順班",     tip:"S1:沒先排 OFF 就直接切換每次罰(必要/多餘都加)。預設 1000(拉高避免 E E N N 連環爛 pattern)" },
                       { key:"DIRECT_SWITCH_HARD_CAP", label:"H21 沒休就換硬上限",def:1,    min:-1, max:5,    cat:"S1 順班",     tip:"H21 硬規則:每人全週期「沒休就換」次數上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=上限 N;預設 1。離職者也適用。設 0 時人力緊可能 INFEASIBLE" },
+                      { key:"DIRECT_SWITCH_TOTAL_CAP", label:"H28 沒休就換總數硬上限",def:0, min:-1, max:100,  cat:"S1 順班",     tip:"H28 硬規則:全單位所有人合計「沒休就換」次數上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=全體合計 ≤ N 次;預設 0。與 H21 每人上限同時生效,較嚴者為準(例:H21 設 1、H28 設 3 = 每人最多 1 次、全單位最多 3 次)" },
                       { key:"REVERSE_SWITCH_PENALTY", label:"S1 反向班換班",     def:450,  min:0, max:20000, cat:"S1 順班",     tip:"S1 軟罰:E→D、N→E、N→D 不論隔幾天 OFF/半/V/員/喪都額外罰;H3 硬規則已擋未隔 OFF,此為合法反向的軟罰" },
                       { key:"DIST_PENALTY",           label:"S4 班次比例偏差",   def:1000,  min:0, max:20000, cat:"S4 比例/公平", tip:"S4:各護理師 D/E/N 天數偏離設定比例每單位罰。單位以比例較小的一項為 1:每偏 1 天的單位 = 兩個比例數字相加 ÷ 較小的數字(例 1:1 = 2、1:2 = 3、2:3 = 2.5、3:7 ≈ 3.33;2:4 與 1:2 相同)" },
                       { key:"RATIO_CAP_DAYS",         label:"H13 單週期比例硬上限(天)", def:5,   min:1, max:10,     cat:"S4 比例/公平", tip:"H13 硬規則:輪班屬性(DE/DN/EN/DEN)的人,班種計數偏離公式 |Da·Rb − Db·Ra| ≤ 此值 × (Ra+Rb)。default 5(寬);設 2-3 較嚴、設 >5 幾乎不限制" },
@@ -4923,6 +4925,7 @@ export default function AdminPage() {
             { no:"H25", title:"日期互斥", desc:"「手動填寫 → 日期互斥」兩組日期 A/B 的 OFF 總和 ≤ 兩組天數相加的一半(例:12/24+25 vs 12/31+1/1 總 OFF ≤ 2),可設全體或指定護理師" },
             { no:"H26", title:"某天不要某班", desc:"管理員在格子選「不要D/E/N/OFF」:該空白格一定不排那些班(不要 OFF = 當天要上班,也不排特休 V);已預填的格以預班為準。算進預班天數上限;排不出來時診斷會點名「某人 M/D 不要X」" },
             { no:"H27", title:"多餘 OFF 絕對不能多給", desc:"「排班週期 → 🚫 多餘 OFF 絕對不能多給」名單的人,休假只到應休天數,不會被多給 OFF 或特休 V。預填 OFF 已超過應休時健檢報紅色。換週期自動清空" },
+            { no:"H28", title:`沒休就換總數硬上限(全體 ${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_TOTAL_CAP"] ?? 0); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})`, desc:`全單位所有人合計「沒休就換」(上班直接換班種、中間沒有休假)次數硬上限。-1=不限制;0=完全禁止(任何人都不能有);N>0=全體合計 ≤ N 次;預設 0。與 H21 每人上限(目前${(() => { const v = Number(penaltyForm["DIRECT_SWITCH_HARD_CAP"] ?? 1); return v < 0 ? "不限" : v === 0 ? "完全禁止" : `≤${v} 次`; })()})同時生效,較嚴者為準。在「進階調參 → S1 順班」設定` },
             { no:"H22", title:`不足 8 天休時盡量一例一休${rulesForm.concentrate_shortfall ? "（啟用）" : "（未啟用）"}`, desc:rulesForm.concentrate_shortfall ? "全職硬規則:當某人實際 OFF ≤ 7 天(人力不足導致應休縮減)時,強制每週 OFF ≤ 2 天。效果:把短缺集中到少數幾週(如 [2,2,2,1]),而不是分散成 [1,3,2,1]。預班 OFF 計入;若預班已塞 3 OFF 在同週且總量不足,會 INFEASIBLE。半職、離職者、行政人員不套用。可在「排班規則 → 休假規則」勾選開關" : "設為關閉。啟用時 actual_off ≤ 7 的人強制每週 ≤ 2 OFF,避免短缺週出現 3 天連休。可在「排班規則 → 休假規則」勾選啟用" },
           ];
           const QUOTA: Row[] = [
@@ -6046,7 +6049,7 @@ export default function AdminPage() {
                         const dist = V("DIST_PENALTY", 1000), sk = V("SKILL_SPREAD_PENALTY", 400);
                         const fix = V("FIX_PENALTY", 1200), iso = V("ISOLATED_WORK_PENALTY", 750);
                         const isoBan = V("ISO_MAX_PER_NURSE", 2) === 0;
-                        const drBan = V("DIRECT_SWITCH_HARD_CAP", 1) === 0;
+                        const drBan = V("DIRECT_SWITCH_HARD_CAP", 1) === 0 || V("DIRECT_SWITCH_TOTAL_CAP", 0) === 0;
                         const n = (x: number) => Math.round(x).toLocaleString();
                         return [
                         { chip:"分數最高版", bg:"#dbeafe", fg:"#1d4ed8", summary:"預設 · 綜合平衡", detail:(<>全部懲罰值用<b>原倍率</b>(多餘換班 {n(ex)}、比例 {n(dist)}/單位、孤立日 {isoBan ? "已硬性禁止" : n(iso)}、固定班 {n(fix)}…),總懲罰分數通常最低。<b>適合大多數情況</b>。</>) },

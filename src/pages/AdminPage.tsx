@@ -6120,31 +6120,15 @@ export default function AdminPage() {
                     const currentVerElapsed = currentVerStartMs ? Math.floor((Date.now() - currentVerStartMs) / 1000) : 0;
                     const currentVerEst = perVerEst[completedCount] ?? perVerEst[perVerEst.length - 1];
                     const currentVerUsed = Math.min(currentVerEst, currentVerElapsed);
-                    const currentVerRemain = Math.max(0, currentVerEst - currentVerElapsed);
-                    // 剩餘 = 當前版還剩 + 之後各版 EST 加總
-                    const remainingVersEst = perVerEst.slice(completedCount + 1).reduce((a,b) => a + b, 0);
-                    const remainSec = currentVerRemain + remainingVersEst;
                     // 進度 = 已完成各版 EST 加總 + 當前版已用
                     const completedEst = perVerEst.slice(0, completedCount).reduce((a,b) => a + b, 0);
                     const progressSec = completedEst + currentVerUsed;
                     const progressPct = Math.min(95, Math.round(progressSec / totalSec * 100));
-                    const mm = Math.floor(remainSec / 60);
-                    const ss = remainSec % 60;
-                    // 當前版已超過預估時間 → 改顯示「即將完成」避免卡 0:00
-                    const countdownOverrun = remainSec <= 5;
                     return (
                       <div style={{ background:"#ffffff", border:"1px solid #e2e8f0", borderRadius:12, padding:"14px 16px" }}>
                         <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between", gap:12, marginBottom:10 }}>
                           <div>
                             <div style={{ fontSize:13, fontWeight:500, color:"#0f172a" }}>正在生成三種版本</div>
-                            <div style={{ fontSize:11, color:"#64748b", marginTop:2 }}>
-                              {countdownOverrun ? (
-                                <span style={{ fontWeight:500, color:"#0f172a" }}>即將完成</span>
-                              ) : (
-                                <>剩餘約 <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:500, color:"#0f172a" }}>{mm}:{ss.toString().padStart(2, "0")}</span></>
-                              )}
-                              <span style={{ marginLeft:8 }}>已完成 {completedCount} / {GEN_PROFILES.length}</span>
-                            </div>
                           </div>
                           <button
                             onClick={cancelGenerate}
@@ -6270,7 +6254,12 @@ export default function AdminPage() {
                               <div className="sk-line" style={{ height:12, marginBottom:6, width:"90%", animation: isWaiting ? "none" : undefined, background: isWaiting ? "#e2e8f0" : undefined }} />
                               <div className="sk-line" style={{ height:12, width:"60%", animation: isWaiting ? "none" : undefined, background: isWaiting ? "#e2e8f0" : undefined }} />
                               <div style={{ fontSize:10.5, marginTop:10, color: isRunning ? "#185fa5" : "#94a3b8" }}>
-                                {isRunning ? "排班中…" : isWaiting ? "等待中" : "準備中"}
+                                {isRunning ? (() => {
+                                  // 本版已經算了多久(往上數):從上一版完成時間(或整體開始時間)起算
+                                  const _st = genLastCompleteMs || genStartMs;
+                                  const _el = _st ? Math.max(0, Math.floor((Date.now() - _st) / 1000)) : 0;
+                                  return <>排班中… <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:500 }}>{Math.floor(_el / 60)}:{(_el % 60).toString().padStart(2, "0")}</span></>;
+                                })() : isWaiting ? "等待中" : "準備中"}
                               </div>
                             </div>
                           );

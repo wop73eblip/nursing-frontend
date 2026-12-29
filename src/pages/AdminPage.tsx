@@ -6730,7 +6730,7 @@ export default function AdminPage() {
                         </td>
                         <td style={{ ...tdC, fontSize:12 }}>
                           {(() => {
-                            const before = (log as any).before_shift as (string | null | undefined);
+                            const before = ((log as any).from_shift ?? (log as any).before_shift) as (string | null | undefined);
                             const after  = log.shift as (string | null | undefined);
                             const hasB = !!before;
                             const hasA = !!after;
@@ -6856,7 +6856,7 @@ export default function AdminPage() {
                               return <span style={{ fontSize:11, color:"#6b7280" }}>{d.count ?? "?"} 人</span>;
                             }
                             // 預設:原 shift edit 顯示 (before → after)
-                            const before = (log as any).before_shift as (string | null | undefined);
+                            const before = ((log as any).from_shift ?? (log as any).before_shift) as (string | null | undefined);
                             const after  = log.shift as (string | null | undefined);
                             const bLbl = before ? before : "─";
                             const aLbl = after  ? after  : "─";

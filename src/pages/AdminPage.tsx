@@ -735,7 +735,7 @@ export default function AdminPage() {
     warnings: string[];
     anomalies: string[];
     prefill_warnings: string[];
-    metrics: { switches: number; excess_switches?: number; isolated_days: number; max_ratio_dev: number; blocks?: number; objective_value?: number|null; best_bound?: number|null; solver_status?: string; solver_wall_time?: number; person_quality?: Record<string, number>; rescued?: boolean } | null;
+    metrics: { switches: number; excess_switches?: number; direct_switches?: number; isolated_days: number; max_ratio_dev: number; blocks?: number; objective_value?: number|null; best_bound?: number|null; solver_status?: string; solver_wall_time?: number; person_quality?: Record<string, number>; rescued?: boolean } | null;
     error?: string;
   };
   const [genVersions, setGenVersions] = useState<Partial<Record<GenProfileKey, GenVersion>>>({});
@@ -6347,9 +6347,9 @@ export default function AdminPage() {
                                 {/* ── 4 個指標卡:多餘換班 / 孤立日 / 比例偏差 / 工作塊數 */}
                                 <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:6, marginBottom:10 }}>
                                   <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>
-                                    <div style={{ fontSize:10, color:"#64748b" }}>多餘換班</div>
-                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title={`總換班 ${v.metrics?.switches ?? "—"},已扣必要換班數(輪班 2 種 1 次、DEN 2 次)`}>
-                                      {v.metrics?.excess_switches ?? "—"}
+                                    <div style={{ fontSize:10, color:"#64748b" }}>多餘換班/未休換</div>
+                                    <div style={{ fontSize:16, fontWeight:600, color:"#0f172a" }} title={`多餘換班:總換班 ${v.metrics?.switches ?? "—"},已扣必要換班數(輪班 2 種 1 次、DEN 2 次)\n未休換:沒休就換(前一天上班、隔天直接換另一種班,中間沒休)的實際次數,含上月最後一天→本期第一天;固定班人員不受 H21/H28 限制但也會算進來,所以可能比 H28 上限多`}>
+                                      {v.metrics?.excess_switches ?? "—"}/{v.metrics?.direct_switches ?? "—"}
                                     </div>
                                   </div>
                                   <div style={{ background:"#f8fafc", borderRadius:6, padding:"8px 10px" }}>

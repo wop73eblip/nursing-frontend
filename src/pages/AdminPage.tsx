@@ -743,8 +743,14 @@ export default function AdminPage() {
   const [lastGenSchedules, setLastGenSchedules] = useState<Partial<Record<GenProfileKey, Record<string, Record<string, string>>>>>({});
   // 隨機探索 checkbox(session-only,不持久化,refresh 後自動取消)
   const [randomExplore, setRandomExplore] = useState<Partial<Record<GenProfileKey, boolean>>>({});
-  // 多種子並跑(session-only):每版兩個 seed 同時解、CPU 對半,留懲罰分較低者
-  const [multiSeed, setMultiSeed] = useState(false);
+  // 多種子並跑:每版兩個 seed 同時解、CPU 對半,留懲罰分較低者。預設開啟,記住上次選擇(localStorage)
+  const [multiSeed, setMultiSeedState] = useState<boolean>(() => {
+    try { return localStorage.getItem("genMultiSeed_v1") !== "0"; } catch { return true; }
+  });
+  const setMultiSeed = (v: boolean) => {
+    try { localStorage.setItem("genMultiSeed_v1", v ? "1" : "0"); } catch {}
+    setMultiSeedState(v);
+  };
   // 兩階段排班(transient,按鈕觸發):一鍵生成按鈕 → false(單階段),兩階段排班按鈕 → true(兩階段)
   // 後端 two_phase=1 時走 Phase1 stop-after-first-solution + Phase2 hint 暖啟動
   const [twoPhaseMode, setTwoPhaseMode] = useState<boolean>(false);
@@ -4292,10 +4298,10 @@ export default function AdminPage() {
                       { key:"MENTOR_FOLLOW_PENALTY",  label:"S6 新人跟隨導師",   def:5000, min:0, max:20000, cat:"S6 新人",     tip:"S6:新人每天與導師不同班每格罰(要 ≥ EXCESS_SWITCH_PENALTY 才會真的跟)" },
                       { key:"SMOOTH_SWITCH_MULT",     label:"smooth 換班倍率",def:2,    min:1, max:5,     step:0.1, cat:"版本倍率", tip:"順班優先版的換班懲罰乘倍率(1.5~2.5 為佳)" },
                       { key:"FAIR_DIST_MULT",         label:"fair 比例倍率",  def:2,    min:1, max:5,     step:0.1, cat:"版本倍率", tip:"公平優先版的比例懲罰乘倍率" },
-                      { key:"MAIN_SOLVE_SECONDS",     label:"求解時限(秒)",   def:180,  min:30,max:600,   cat:"求解器",   tip:"CP-SAT 每個 profile 最多跑幾秒才停(90/180 各有優缺)。可被 profile 專屬設定覆蓋" },
-                      { key:"MAIN_SOLVE_SECONDS_BALANCED", label:"balanced 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"平衡版專屬。留 0 用通用值。因 balanced 較常走 seed fallback,建議 100-120 避 Railway 300s 上限" },
-                      { key:"MAIN_SOLVE_SECONDS_SMOOTH", label:"smooth 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"順班優先版專屬。留 0 用通用值" },
-                      { key:"MAIN_SOLVE_SECONDS_FAIR", label:"fair 求解秒數", def:120, min:0, max:600, cat:"求解器", tip:"公平優先版專屬。留 0 用通用值" },
+                      { key:"MAIN_SOLVE_SECONDS",     label:"求解時限(秒)",   def:240,  min:30,max:600,   cat:"求解器",   tip:"備用值:只有在下方 balanced/smooth/fair 專屬秒數設成 0 時才會用到;三版專屬秒數都有填(預設 240)時這格不起作用" },
+                      { key:"MAIN_SOLVE_SECONDS_BALANCED", label:"balanced 求解秒數", def:240, min:0, max:600, cat:"求解器", tip:"平衡版主計算最多跑幾秒。預設 240(搭配「多種子並跑」測試最佳:三版約 12~13 分鐘完成、品質最好)。現在是背景生成,不受 300 秒請求上限;設 0 = 改用上方通用值" },
+                      { key:"MAIN_SOLVE_SECONDS_SMOOTH", label:"smooth 求解秒數", def:240, min:0, max:600, cat:"求解器", tip:"順班優先版主計算最多跑幾秒。預設 240(建議搭配「多種子並跑」);設 0 = 改用上方通用值" },
+                      { key:"MAIN_SOLVE_SECONDS_FAIR", label:"fair 求解秒數", def:240, min:0, max:600, cat:"求解器", tip:"公平優先版主計算最多跑幾秒。預設 240(建議搭配「多種子並跑」);設 0 = 改用上方通用值" },
                       { key:"MAIN_SOLVE_WORKERS",     label:"求解 CPU 數",    def:4,    min:1, max:16,    cat:"求解器",   tip:"CP-SAT 平行執行緒數(Hobby 給的 vCPU 越多可越大)" },
                       { key:"LOCAL_RESOLVE_ENABLED",  label:"局部re-solve開關",def:1,   min:0, max:1,     cat:"求解器",   tip:"主 solve 後 gap > 閾值時,挑分數最高的護理師固定其他人再 solve,突破 local minima;0=關閉,1=啟用" },
                       { key:"LOCAL_RESOLVE_SECONDS",  label:"局部re-solve時限",def:60,  min:10,max:600,   cat:"求解器",   tip:"局部 re-solve 最多跑幾秒" },
@@ -6106,10 +6112,10 @@ export default function AdminPage() {
                   {/* ── 生成中 banner:總進度條 + 剩餘時間 + 次要樣式取消按鈕 */}
                   {generating ? (() => {
                     // 讀 user 設定的求解時限(秒):profile 專屬 > 0 則用,否則用通用值;再加 LOCAL_RESOLVE
-                    const genericSec = Number(penaltyForm["MAIN_SOLVE_SECONDS"] ?? 180);
+                    const genericSec = Number(penaltyForm["MAIN_SOLVE_SECONDS"] ?? 240);
                     const localSec = Number(penaltyForm["LOCAL_RESOLVE_SECONDS"] ?? 60);
                     const getEst = (k: string) => {
-                      const prof = Number(penaltyForm[`MAIN_SOLVE_SECONDS_${k.toUpperCase()}`] ?? 0);
+                      const prof = Number(penaltyForm[`MAIN_SOLVE_SECONDS_${k.toUpperCase()}`] ?? 240);
                       return (prof > 0 ? prof : genericSec) + localSec;
                     };
                     const perVerEst = GEN_PROFILES.map(p => getEst(p.key));
@@ -6150,7 +6156,7 @@ export default function AdminPage() {
                         <button className="btn btn-primary btn-sm" onClick={runGenerate}>確認生成</button>
                       </div>
                       <label
-                        title="每版同時用兩個 seed 各解一次(CPU 對半、總時間不變),留懲罰分較低的那個。不保證一定更好。重新整理頁面自動取消"
+                        title="每版同時用兩個起點(seed)各算一次(CPU 對半、總時間不變),留懲罰分較低的那份。預設勾選,會記住你上次的選擇。測試時搭配 240 秒,三版都直接排出、品質最好,但不保證每個月都如此"
                         style={{ display:"flex", alignItems:"center", gap:6, marginTop:10, cursor:"pointer", width:"fit-content" }}>
                         <input type="checkbox" checked={multiSeed} onChange={e => setMultiSeed(e.target.checked)}
                           style={{ width:15, height:15, accentColor:"#2563eb", cursor:"pointer" }} />
